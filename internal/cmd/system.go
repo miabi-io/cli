@@ -29,7 +29,10 @@ func init() {
 	systemCmd.AddCommand(newSetupCmd("setup"), newSystemConfigCmd())
 
 	setupCmd := newSetupCmd("setup")
-	setupCmd.AddCommand(newStackEnvCmd())
+	setupCmd.Deprecated = "use 'miabi system setup'"
+	setupEnv := newStackEnvCmd()
+	deprecate(setupEnv, "miabi system env")
+	setupCmd.AddCommand(setupEnv)
 	rootCmd.AddCommand(systemCmd, setupCmd, newUpgradeCmd("upgrade"))
 }
 
@@ -40,7 +43,7 @@ var systemCmd = &cobra.Command{
 	Long: "These commands drive the Docker stack on the machine they run on — not a panel over\n" +
 		"HTTP. They read and write the manifest at " + stack.DefaultConfigPath + ", need root,\n" +
 		"and require a reachable Docker daemon.",
-	Example: "  sudo miabi setup --domain miabi.example.com\n" +
+	Example: "  sudo miabi system setup --domain miabi.example.com\n" +
 		"  sudo miabi system upgrade\n" +
 		"  sudo miabi system status\n" +
 		"  sudo miabi system restart miabi-gateway",

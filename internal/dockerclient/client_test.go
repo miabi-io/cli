@@ -25,7 +25,7 @@ import (
 	"github.com/miabi-io/miabi/pkg/stack/docker"
 )
 
-// Without EnableIPv6 on the create options, `miabi setup --ipv6` would create IPv4-only networks.
+// Without EnableIPv6 on the create options, `miabi system setup --ipv6` would create IPv4-only networks.
 func TestCreateNetworkOptionsCarriesIPv6(t *testing.T) {
 	on := true
 	opts, err := createNetworkOptions(docker.NetworkSpec{

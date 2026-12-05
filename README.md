@@ -5,7 +5,7 @@ Drive the deploy flow from a terminal or CI — `miabi apps deploy web --tag $SH
 updates the image, deploys, blocks until the deployment is terminal, and **exits
 non‑zero on failure**.
 
-It is also the tool that **installs and manages a Miabi host**: `miabi setup` stands the
+It is also the tool that **installs and manages a Miabi host**: `miabi system setup` stands the
 stack up on a machine and `miabi system upgrade` moves it forward. Those commands talk to the
 local Docker socket, not to a panel — see [Managing a host](#managing-a-host).
 
@@ -171,7 +171,7 @@ miabi delete -f stack.yaml [--dry-run]            # delete exactly the resources
 what `curl -fsSL https://get.miabi.io | sudo bash` installs and then runs.
 
 ```
-miabi setup [--domain miabi.example.com] [--image miabi/miabi:1.7.3] [--yes]
+miabi system setup [--domain miabi.example.com] [--image miabi/miabi:1.7.3] [--yes]
                                               # install, or converge an existing install
 miabi system upgrade [component] [--version 1.8.0 | --image <ref>] [--yes]
                                               # roll forward; rolls back if it never gets healthy
