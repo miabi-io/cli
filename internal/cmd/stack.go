@@ -62,7 +62,7 @@ func setupManifestPath(o *setupOpts) (string, error) {
 
 	if _, serr := os.Stat(path); serr == nil {
 		return "", fmt.Errorf("%s belongs to the user that installed it\n\n"+
-			"  Converge it:  sudo miabi setup …", path)
+			"  Converge it:  sudo miabi system setup …", path)
 	}
 	user := host.UserManifestPath()
 	explicit := strings.TrimSpace(o.file) != "" || strings.TrimSpace(os.Getenv(stack.ConfigPathEnv)) != ""
@@ -72,7 +72,7 @@ func setupManifestPath(o *setupOpts) (string, error) {
 	if other := host.OtherInstall(user); other != "" {
 		return "", fmt.Errorf("this host already has an install at %s\n\n"+
 			"  A second one would converge the same containers against the same Docker daemon.\n"+
-			"  Converge that one:  sudo miabi setup …", other)
+			"  Converge that one:  sudo miabi system setup …", other)
 	}
 	ui.Warn("%s is not writable — you are not root.", filepath.Dir(path))
 	if !ui.Confirm(fmt.Sprintf("Install under your own account instead, in %s?", filepath.Dir(user))) {
@@ -146,8 +146,8 @@ func newSetupCmd(use string) *cobra.Command {
 			"out of its own data. Re-running after hand-editing the manifest is how that edit is applied.\n\n" +
 			"The first admin's password is generated unless " + stack.AdminPasswordEnv + " is set (at least\n" +
 			"12 characters). It is read from the environment, not a flag, so it stays out of the process list.",
-		Example: "  sudo miabi setup --domain miabi.example.com\n" +
-			"  sudo miabi setup --domain miabi.example.com --registry --yes",
+		Example: "  sudo miabi system setup --domain miabi.example.com\n" +
+			"  sudo miabi system setup --domain miabi.example.com --registry --yes",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -207,7 +207,7 @@ func runSetup(_ *cobra.Command, o *setupOpts) error {
 	}
 	_ = res
 	fmt.Printf("\n  Manage it:\n\n    sudo miabi system status\n\n" +
-		"    …and likewise `miabi upgrade` (rolls the stack forward, rolling back if it fails)\n" +
+		"    …and likewise `miabi system upgrade` (rolls the stack forward, rolling back if it fails)\n" +
 		"    or `miabi system uninstall` (keeps your data; add --volumes to destroy it).\n")
 	return nil
 }
@@ -231,10 +231,10 @@ func newUpgradeCmd(use string) *cobra.Command {
 			"the reference outright. A leading \"v\" is optional: v1.8.0 and 1.8.0 both work.\n\n" +
 			"A failed rollout rolls back the image, not a schema the new version already migrated.\n" +
 			"Take a dump first with `miabi system backup`.",
-		Example: "  sudo miabi upgrade\n" +
-			"  sudo miabi upgrade --version v1.8.0\n" +
-			"  sudo miabi upgrade miabi-gateway --version 0.14.0\n" +
-			"  sudo miabi upgrade --image registry.example.com/miabi:1.8.0 --yes",
+		Example: "  sudo miabi system upgrade\n" +
+			"  sudo miabi system upgrade --version v1.8.0\n" +
+			"  sudo miabi system upgrade miabi-gateway --version 0.14.0\n" +
+			"  sudo miabi system upgrade --image registry.example.com/miabi:1.8.0 --yes",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -306,7 +306,7 @@ func newRestartCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:           "restart [component]",
 		Short:         "Restart the stack, or one component (miabi, miabi-gateway, …)",
-		Long:          "Restarts in place without recreating containers, so they re-read their on-disk config.\nA changed image or spec needs `miabi upgrade` instead.",
+		Long:          "Restarts in place without recreating containers, so they re-read their on-disk config.\nA changed image or spec needs `miabi system upgrade` instead.",
 		Example:       "  sudo miabi system restart\n  sudo miabi system restart miabi-gateway",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
@@ -358,7 +358,7 @@ func newStatusCmd() *cobra.Command {
 				ui.Warn("%v", r.LegacyConfig)
 				fmt.Println()
 			case r.Unmanaged:
-				fmt.Printf("No stack manifest at %s — this stack was not installed by `miabi setup`.\n", r.Path)
+				fmt.Printf("No stack manifest at %s — this stack was not installed by `miabi system setup`.\n", r.Path)
 				fmt.Printf("Manage it with the tool that created it (for Compose: docker compose up -d).\n\n")
 			default:
 				fmt.Printf("%s  →  %s\n", r.Manifest.Domain, r.Path)
@@ -372,7 +372,7 @@ func newStatusCmd() *cobra.Command {
 			t.Print()
 
 			if len(r.Drift) > 0 {
-				fmt.Printf("\nDrift (run `miabi setup` to reconcile):\n%s\n", strings.Join(r.Drift, "\n"))
+				fmt.Printf("\nDrift (run `miabi system setup` to reconcile):\n%s\n", strings.Join(r.Drift, "\n"))
 			}
 			return nil
 		},

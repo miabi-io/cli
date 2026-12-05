@@ -5,8 +5,8 @@ Drive the deploy flow from a terminal or CI — `miabi apps deploy web --tag $SH
 updates the image, deploys, blocks until the deployment is terminal, and **exits
 non‑zero on failure**.
 
-It is also the tool that **installs and manages a Miabi host**: `miabi setup` stands the
-stack up on a machine and `miabi upgrade` moves it forward. Those commands talk to the
+It is also the tool that **installs and manages a Miabi host**: `miabi system setup` stands the
+stack up on a machine and `miabi system upgrade` moves it forward. Those commands talk to the
 local Docker socket, not to a panel — see [Managing a host](#managing-a-host).
 
 
@@ -171,9 +171,9 @@ miabi delete -f stack.yaml [--dry-run]            # delete exactly the resources
 what `curl -fsSL https://get.miabi.io | sudo bash` installs and then runs.
 
 ```
-miabi setup [--domain miabi.example.com] [--image miabi/miabi:1.7.3] [--yes]
+miabi system setup [--domain miabi.example.com] [--image miabi/miabi:1.7.3] [--yes]
                                               # install, or converge an existing install
-miabi upgrade [component] [--version 1.8.0 | --image <ref>] [--yes]
+miabi system upgrade [component] [--version 1.8.0 | --image <ref>] [--yes]
                                               # roll forward; rolls back if it never gets healthy
 miabi system status                           # what runs, its health, drift from the manifest
 miabi system restart [component] [--yes]      # restart in place, re-reading on-disk config
@@ -197,7 +197,7 @@ built, and an older CLI could never install today's Miabi. To choose a version y
 
 - `--version 1.8.0` (a leading `v` is fine) swaps **only the tag**, keeping the current
   registry and repository — so it stays correct on a private registry, and on components
-  that are not `miabi/miabi`: `miabi upgrade miabi-gateway --version 0.14.0`.
+  that are not `miabi/miabi`: `miabi system upgrade miabi-gateway --version 0.14.0`.
 - `--image <ref>` replaces the reference outright. The two are mutually exclusive.
 
 A floating tag (`latest`, `edge`, `main`, …) **warns**, and not on style grounds: the

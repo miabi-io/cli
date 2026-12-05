@@ -64,7 +64,7 @@ func RequireWritable(path string) error {
 	}
 	return fmt.Errorf("cannot write %s\n\n"+
 		"  Either re-run with sudo, or install under your own account:\n"+
-		"    miabi setup --file %s --domain …", path, userPathHint())
+		"    miabi system setup --file %s --domain …", path, userPathHint())
 }
 
 // RequireReadable names ownership outright: the manifest is mode 0600 because it holds the DB password.
