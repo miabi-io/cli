@@ -207,7 +207,7 @@ func runSetup(_ *cobra.Command, o *setupOpts) error {
 	}
 	_ = res
 	fmt.Printf("\n  Manage it:\n\n    sudo miabi system status\n\n" +
-		"    …and likewise `miabi upgrade` (rolls the stack forward, rolling back if it fails)\n" +
+		"    …and likewise `miabi system upgrade` (rolls the stack forward, rolling back if it fails)\n" +
 		"    or `miabi system uninstall` (keeps your data; add --volumes to destroy it).\n")
 	return nil
 }
@@ -231,10 +231,10 @@ func newUpgradeCmd(use string) *cobra.Command {
 			"the reference outright. A leading \"v\" is optional: v1.8.0 and 1.8.0 both work.\n\n" +
 			"A failed rollout rolls back the image, not a schema the new version already migrated.\n" +
 			"Take a dump first with `miabi system backup`.",
-		Example: "  sudo miabi upgrade\n" +
-			"  sudo miabi upgrade --version v1.8.0\n" +
-			"  sudo miabi upgrade miabi-gateway --version 0.14.0\n" +
-			"  sudo miabi upgrade --image registry.example.com/miabi:1.8.0 --yes",
+		Example: "  sudo miabi system upgrade\n" +
+			"  sudo miabi system upgrade --version v1.8.0\n" +
+			"  sudo miabi system upgrade miabi-gateway --version 0.14.0\n" +
+			"  sudo miabi system upgrade --image registry.example.com/miabi:1.8.0 --yes",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -306,7 +306,7 @@ func newRestartCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:           "restart [component]",
 		Short:         "Restart the stack, or one component (miabi, miabi-gateway, …)",
-		Long:          "Restarts in place without recreating containers, so they re-read their on-disk config.\nA changed image or spec needs `miabi upgrade` instead.",
+		Long:          "Restarts in place without recreating containers, so they re-read their on-disk config.\nA changed image or spec needs `miabi system upgrade` instead.",
 		Example:       "  sudo miabi system restart\n  sudo miabi system restart miabi-gateway",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
