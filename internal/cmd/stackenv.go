@@ -84,7 +84,8 @@ func readPath(o *stackEnvOpts) (string, error) {
 }
 
 func newStackEnvLsCmd(o *stackEnvOpts) *cobra.Command {
-	return &cobra.Command{
+	var showSecrets bool
+	c := &cobra.Command{
 		Use:           "ls",
 		Aliases:       []string{"list"},
 		Short:         "List the environment the manifest carries",
@@ -112,11 +113,17 @@ func newStackEnvLsCmd(o *stackEnvOpts) *cobra.Command {
 
 			fmt.Printf("%s:\n\n", block)
 			for _, k := range keys {
-				fmt.Printf("  %s=%s\n", k, env[k])
+				v := env[k]
+				if !showSecrets {
+					v = stackcmd.MaskEnv(k, v)
+				}
+				fmt.Printf("  %s=%s\n", k, v)
 			}
 			return nil
 		},
 	}
+	c.Flags().BoolVar(&showSecrets, "show-secrets", false, "print credential values instead of masking them")
+	return c
 }
 
 func newStackEnvGetCmd(o *stackEnvOpts) *cobra.Command {

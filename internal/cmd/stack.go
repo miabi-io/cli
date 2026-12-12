@@ -37,6 +37,7 @@ import (
 	"github.com/miabi-io/miabi/pkg/stack"
 	"github.com/miabi-io/miabi/pkg/stack/stackcmd"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // stackCtx cancels on Ctrl-C so a half-finished converge still runs its cleanup.
@@ -133,6 +134,36 @@ type setupOpts struct {
 	image, gatewayImage, runnerImage, gomaConfig string
 	registry, noHostProc, ipv6, yes              bool
 	registryHost, subnet, internalSubnet, file   string
+	env                                          envFlags
+}
+
+// envFlags is the environment surface shared by setup and upgrade.
+type envFlags struct {
+	assign, files, gateway, allow []string
+	licenseFile                   string
+}
+
+func (e *envFlags) register(f *pflag.FlagSet) {
+	f.StringArrayVar(&e.assign, "env", nil, "KEY=VALUE for the control plane's environment (repeatable; names are checked)")
+	f.StringArrayVar(&e.files, "env-file", nil, "file of KEY=VALUE lines, merged before --env (repeatable)")
+	f.StringArrayVar(&e.gateway, "gateway-env", nil, "KEY=VALUE for the gateway's environment (repeatable)")
+	f.StringSliceVar(&e.allow, "allow-env", nil, "accept these names though this CLI does not know them (e.g. a newer release's)")
+	f.StringVar(&e.licenseFile, "license-file", "", "license token file; installed at boot when the database holds none")
+}
+
+func (e *envFlags) resolve() (env, gateway map[string]string, license string, err error) {
+	env, gateway, err = stackcmd.EnvInput{Files: e.files, Assign: e.assign, GatewayEnv: e.gateway}.Resolve()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if e.licenseFile != "" {
+		b, rerr := os.ReadFile(e.licenseFile)
+		if rerr != nil {
+			return nil, nil, "", fmt.Errorf("license file: %w", rerr)
+		}
+		license = strings.TrimSpace(string(b))
+	}
+	return env, gateway, license, nil
 }
 
 // newSetupCmd is a constructor so the verb can register under several parents; a cobra command has one.
@@ -147,7 +178,8 @@ func newSetupCmd(use string) *cobra.Command {
 			"The first admin's password is generated unless " + stack.AdminPasswordEnv + " is set (at least\n" +
 			"12 characters). It is read from the environment, not a flag, so it stays out of the process list.",
 		Example: "  sudo miabi system setup --domain miabi.example.com\n" +
-			"  sudo miabi system setup --domain miabi.example.com --registry --yes",
+			"  sudo miabi system setup --domain miabi.example.com --registry --yes\n" +
+			"  sudo miabi system setup --env-file /root/miabi.env --env MIABI_PLAN_ENFORCEMENT=true --yes",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -171,6 +203,7 @@ func newSetupCmd(use string) *cobra.Command {
 	f.StringVar(&o.internalSubnet, "internal-subnet", "", "CIDR for the private `"+stack.DefaultInternalNetwork+"` network — control plane, database, cache (default "+stack.DefaultInternalSubnet+")")
 	f.StringVarP(&o.file, "file", "f", "", "manifest path (default "+stack.DefaultConfigPath+")")
 	f.BoolVarP(&o.yes, "yes", "y", false, "skip the confirmation prompt")
+	o.env.register(f)
 	return c
 }
 
@@ -188,20 +221,30 @@ func runSetup(_ *cobra.Command, o *setupOpts) error {
 	ctx, cancel := stackCtx()
 	defer cancel()
 
-	// setup takes only an image, so --version is turned into one here; an explicit --image wins.
-	image := o.image
-	if image == "" && strings.TrimSpace(o.version) != "" {
-		image = imageForVersion(o.version)
+	env, gwEnv, license, err := o.env.resolve()
+	if err != nil {
+		return err
 	}
-
-	res, err := stackcmd.Setup(ctx, sess.Svc, sess.Manifest, stackcmd.SetupOptions{
+	so := stackcmd.SetupOptions{
 		Domain: o.domain, AdminEmail: o.adminEmail, ACMEEmail: o.acmeEmail, ControlURL: o.controlURL,
-		Image: image, GatewayImage: o.gatewayImage, RunnerImage: o.runnerImage, GomaConfig: o.gomaConfig,
+		Image: o.image, GatewayImage: o.gatewayImage, RunnerImage: o.runnerImage, GomaConfig: o.gomaConfig,
 		RegistryHost: o.registryHost, Subnet: o.subnet, InternalSubnet: o.internalSubnet,
 		Registry: o.registry, NoHostProc: o.noHostProc, IPv6: o.ipv6, Yes: o.yes,
 		AdminPassword: os.Getenv(stack.AdminPasswordEnv),
-		DefaultImage:  defaultControlPlaneImage,
-	}, cliUI{})
+		License:       license,
+		Env:           env, GatewayEnv: gwEnv, AllowEnv: o.env.allow,
+		DefaultImage: defaultControlPlaneImage,
+	}
+	version := o.version
+	if v := stackcmd.TakeInstallerEnv(env, &so); version == "" {
+		version = v
+	}
+	// setup takes only an image, so --version is turned into one here; an explicit --image wins.
+	if so.Image == "" && strings.TrimSpace(version) != "" {
+		so.Image = imageForVersion(version)
+	}
+
+	res, err := stackcmd.Setup(ctx, sess.Svc, sess.Manifest, so, cliUI{})
 	if err != nil {
 		return err
 	}
@@ -215,6 +258,7 @@ func runSetup(_ *cobra.Command, o *setupOpts) error {
 func newUpgradeCmd(use string) *cobra.Command {
 	var image, versionFlag, file string
 	var yes bool
+	var env envFlags
 	c := &cobra.Command{
 		Use:   use + " [component]",
 		Short: "Move the installed stack to a newer version (all components, or one by name)",
@@ -234,12 +278,13 @@ func newUpgradeCmd(use string) *cobra.Command {
 		Example: "  sudo miabi system upgrade\n" +
 			"  sudo miabi system upgrade --version v1.8.0\n" +
 			"  sudo miabi system upgrade miabi-gateway --version 0.14.0\n" +
-			"  sudo miabi system upgrade --image registry.example.com/miabi:1.8.0 --yes",
+			"  sudo miabi system upgrade --image registry.example.com/miabi:1.8.0 --yes\n" +
+			"  sudo miabi system upgrade --version v1.8.0 --env MIABI_BILLING_API_ENABLED=true --yes",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runUpgrade(args, image, versionFlag, file, yes)
+			return runUpgrade(args, image, versionFlag, file, yes, &env)
 		},
 	}
 	f := c.Flags()
@@ -247,10 +292,22 @@ func newUpgradeCmd(use string) *cobra.Command {
 	f.StringVar(&image, "image", "", "roll out this exact image, overriding --version (e.g. registry.example.com/miabi:1.8.0)")
 	f.StringVarP(&file, "file", "f", "", "manifest path")
 	f.BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
+	env.register(f)
 	return c
 }
 
-func runUpgrade(args []string, image, versionFlag, file string, yes bool) error {
+func runUpgrade(args []string, image, versionFlag, file string, yes bool, ef *envFlags) error {
+	env, gwEnv, license, err := ef.resolve()
+	if err != nil {
+		return err
+	}
+	fromEnv, ignored := stackcmd.TakeUpgradeEnv(env)
+	if license == "" {
+		license = fromEnv
+	}
+	if len(ignored) > 0 {
+		cliUI{}.Info("Ignored on upgrade (install-only): %s", strings.Join(ignored, ", "))
+	}
 	sess, err := openHost(file)
 	if err != nil {
 		return err
@@ -268,6 +325,7 @@ func runUpgrade(args []string, image, versionFlag, file string, yes bool) error 
 		Component: component, Image: image, Version: versionFlag, Yes: yes,
 		DefaultImage:   defaultControlPlaneImage,
 		GatewayVersion: defaultGatewayVersion,
+		Env:            env, GatewayEnv: gwEnv, AllowEnv: ef.allow, License: license,
 	}, cliUI{})
 }
 
