@@ -51,6 +51,9 @@ type RegistryRepoUsage struct {
 type RegistryUsage struct {
 	TotalBytes   int64               `json:"total_bytes"`
 	QuotaBytes   int64               `json:"quota_bytes"`
+	QuotaSource  string              `json:"quota_source,omitempty"`
+	QuotaPlan    string              `json:"quota_plan,omitempty"`
+	PushDisabled bool                `json:"push_disabled"`
 	Repositories []RegistryRepoUsage `json:"repositories"`
 	ComputedAt   *time.Time          `json:"computed_at,omitempty"`
 	Stale        bool                `json:"stale"`

@@ -116,9 +116,12 @@ var regUsageCmd = &cobra.Command{
 			return emit(u)
 		}
 		used := humanBytes(u.TotalBytes)
-		if u.QuotaBytes > 0 {
-			fmt.Printf("%s %s of %s (%d%%)\n", ui.Bold("Used"), used, humanBytes(u.QuotaBytes), u.TotalBytes*100/u.QuotaBytes)
-		} else {
+		switch {
+		case u.PushDisabled:
+			fmt.Printf("%s %s %s\n", ui.Bold("Used"), used, ui.Dim("(pushes disabled"+quotaFrom(u)+")"))
+		case u.QuotaBytes > 0:
+			fmt.Printf("%s %s of %s (%d%%)%s\n", ui.Bold("Used"), used, humanBytes(u.QuotaBytes), u.TotalBytes*100/u.QuotaBytes, ui.Dim(quotaFrom(u)))
+		default:
 			fmt.Printf("%s %s %s\n", ui.Bold("Used"), used, ui.Dim("(no quota)"))
 		}
 		if u.Stale {
@@ -394,4 +397,16 @@ func shortRegistryDigest(d string) string {
 		return "-"
 	}
 	return d
+}
+
+// Servers before plan quotas send no source, so the platform quota is assumed.
+func quotaFrom(u *api.RegistryUsage) string {
+	switch u.QuotaSource {
+	case "plan":
+		return ", plan " + u.QuotaPlan
+	case "override":
+		return ", workspace quota"
+	default:
+		return ""
+	}
 }
