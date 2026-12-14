@@ -297,6 +297,11 @@ func (c *Client) Apps(ctx context.Context, ws string) ([]App, error) {
 	return apps, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps", ws), &apps)
 }
 
+func (c *Client) AppsLive(ctx context.Context, ws string) ([]App, error) {
+	var apps []App
+	return apps, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps?live=1", ws), &apps)
+}
+
 func (c *Client) App(ctx context.Context, ws string, app string) (*App, error) {
 	var a App
 	return &a, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps/%s", ws, url.PathEscape(app)), &a)

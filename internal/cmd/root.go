@@ -98,7 +98,7 @@ func init() {
 	pf.StringVar(&flagCA, "certificate-authority", "", "path to a CA bundle to trust (env MIABI_CA)")
 	pf.BoolVar(&flagInsecure, "insecure-skip-tls-verify", false, "skip TLS verification (env MIABI_INSECURE_SKIP_TLS_VERIFY)")
 	pf.StringVarP(&flagWorkspace, "workspace", "w", "", "workspace name or id (default: active/bound)")
-	pf.StringVarP(&flagOutput, "output", "o", "table", "output format: table | json | yaml")
+	pf.StringVarP(&flagOutput, "output", "o", "table", "output format: table | wide | json | yaml")
 	pf.BoolVar(&flagJSON, "json", false, "shorthand for --output json")
 	pf.BoolVar(&flagNoColor, "no-color", false, "disable colored output")
 	pf.BoolVar(&flagVerbose, "verbose", false, "log HTTP requests to stderr")
@@ -172,6 +172,8 @@ func readFileOrStdin(path string) (string, error) {
 }
 
 func structured() bool { return flagJSON || flagOutput == "json" || flagOutput == "yaml" }
+
+func wide() bool { return flagOutput == "wide" }
 
 func emit(v any) error {
 	if flagOutput == "yaml" {

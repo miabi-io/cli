@@ -64,6 +64,20 @@ type App struct {
 	Status           string    `json:"status"`
 	CurrentReleaseID *uint     `json:"current_release_id"`
 	CreatedAt        time.Time `json:"created_at"`
+	RuntimeKind      string    `json:"runtime_kind,omitempty"`
+	Node             string    `json:"node,omitempty"`
+	ServerName       string    `json:"server_name,omitempty"`
+	// Live is only filled by AppsLive, and stays nil against a server older than the live list.
+	Live *AppLive `json:"live,omitempty"`
+}
+
+type AppLive struct {
+	Status        string `json:"status"`
+	Health        string `json:"health,omitempty"`
+	Ready         int    `json:"ready"`
+	Desired       int    `json:"desired"`
+	RestartCount  int    `json:"restart_count"`
+	UptimeSeconds int64  `json:"uptime_seconds"`
 }
 
 // CreateAppRequest: the server derives Name from DisplayName when Name is empty.

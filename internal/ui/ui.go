@@ -98,8 +98,10 @@ func Status(s string) string {
 	switch strings.ToLower(s) {
 	case "succeeded", "completed", "running", "active", "healthy":
 		return Green(s)
-	case "failed", "error", "crashed", "unhealthy":
+	case "failed", "error", "crashed", "unhealthy", "exited", "dead", "restarting", "no_container":
 		return Red(s)
+	case "unknown", "stopped":
+		return Dim(s)
 	default:
 		return Yellow(s)
 	}
