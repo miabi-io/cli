@@ -668,10 +668,17 @@ type ApplyRequest struct {
 }
 
 type Change struct {
-	Action string `json:"action"` // create | update | delete | noop
-	Kind   string `json:"kind"`
-	Name   string `json:"name"`
-	Reason string `json:"reason,omitempty"`
+	Action string      `json:"action"` // create | update | delete | noop
+	Kind   string      `json:"kind"`
+	Name   string      `json:"name"`
+	Reason string      `json:"reason,omitempty"`
+	Fields []FieldDiff `json:"fields,omitempty"`
+}
+
+type FieldDiff struct {
+	Field string `json:"field"`
+	From  string `json:"from,omitempty"`
+	To    string `json:"to,omitempty"`
 }
 
 type Plan struct {

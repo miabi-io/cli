@@ -228,11 +228,24 @@ func printChanges(changes []api.Change) {
 		}
 		shown++
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", symbolFor(ch.Action)+ch.Action, ch.Kind, ch.Name, ch.Reason)
+		for _, f := range ch.Fields {
+			fmt.Fprintf(tw, "\t\t  %s\t%s → %s\n", f.Field, planValue(f.From), planValue(f.To))
+		}
 	}
 	_ = tw.Flush()
 	if shown == 0 {
 		fmt.Println("No changes — the workspace already matches the bundle.")
 	}
+}
+
+func planValue(v string) string {
+	switch {
+	case v == "":
+		return "∅"
+	case len([]rune(v)) > 60:
+		return string([]rune(v)[:59]) + "…"
+	}
+	return v
 }
 
 func symbolFor(action string) string {
