@@ -132,6 +132,7 @@ argument** — or you can bind a default once with `miabi use <app>` and omit it
 
 ```
 miabi whoami                       # identity, scopes, active workspace + app
+miabi ws use dev                   # switch workspace (= workspace switch dev); bare `miabi ws` lists
 miabi workspace ls|show|switch     # set the active workspace context (alias: ws)
 miabi workspace migrate --from old --to new -w acme   # move a workspace to another Miabi
 miabi use web                      # bind a default app (per workspace)

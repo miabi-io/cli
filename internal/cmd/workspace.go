@@ -23,6 +23,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/miabi-io/cli/internal/config"
 	"github.com/miabi-io/cli/internal/ui"
@@ -38,6 +39,13 @@ var workspaceCmd = &cobra.Command{
 	Use:     "workspace",
 	Aliases: []string{"ws"},
 	Short:   "Manage the active workspace, and move workspaces between Miabi servers",
+	Long: `Manage the active workspace, and move workspaces between Miabi servers.
+
+Without a subcommand, list your workspaces. Switch with "miabi ws use <name>".`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		return workspaceListCmd.RunE(cmd, nil)
+	},
 }
 
 var workspaceListCmd = &cobra.Command{
@@ -104,9 +112,11 @@ var workspaceShowCmd = &cobra.Command{
 }
 
 var workspaceSwitchCmd = &cobra.Command{
-	Use:   "switch <name-or-id>",
-	Short: "Set the active workspace, persisting it to config",
-	Args:  cobra.ExactArgs(1),
+	Use:               "switch <name-or-id>",
+	Aliases:           []string{"use"},
+	Short:             "Set the active workspace, persisting it to config",
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completeWorkspaces,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		c, eff, err := newClient()
 		if err != nil {
@@ -144,4 +154,25 @@ var workspaceSwitchCmd = &cobra.Command{
 		}
 		return fmt.Errorf("workspace %q not found among your workspaces", ref)
 	},
+}
+
+func completeWorkspaces(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	c, _, err := newClient()
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	ws, err := c.Workspaces(context.Background())
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var out []string
+	for _, w := range ws {
+		if strings.HasPrefix(w.Name, toComplete) {
+			out = append(out, w.Name+"\t"+w.DisplayName)
+		}
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp
 }
