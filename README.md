@@ -427,6 +427,19 @@ releases are addressed by their **per-app number/version** (the `NUMBER` /
 `VERSION` columns), not the global platform id. Shell completion (`miabi
 completion <shell>`) tab-completes app slugs.
 
+### Routes, domains and jobs
+
+Read-only listings. Route, job and cronjob rows carry the application's name, and `-o json` gives the
+same fields to scripts and editors.
+
+```bash
+miabi routes ls                 # hosts, path, app, TLS mode, status
+miabi domains ls                # verification state, TLS mode, wildcard
+miabi jobs ls                   # declared jobs (kind: Job)
+miabi jobs runs [--app web]     # recent runs, newest first (at most 200)
+miabi cronjobs ls               # schedule (UTC), app, enabled, last run
+```
+
 ### Declarative apply
 
 `miabi apply` converges a workspace to a bundle of `miabi.io/v1` manifests (the same
