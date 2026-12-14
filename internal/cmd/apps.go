@@ -249,7 +249,7 @@ var appLsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		apps, err := c.Apps(ctx, ws)
+		apps, err := c.AppsLive(ctx, ws)
 		if err != nil {
 			return err
 		}
@@ -260,15 +260,40 @@ var appLsCmd = &cobra.Command{
 		if eff.App != nil {
 			bound = eff.App.Name
 		}
-		t := ui.NewTable("", "NAME", "IMAGE", "TAG", "STATUS", "AGE")
+		headers := []string{"", "NAME", "READY", "STATUS", "RESTARTS", "TAG", "AGE"}
+		if wide() {
+			headers = append(headers, "IMAGE", "RUNTIME", "NODE")
+		}
+		t := ui.NewTable(headers...)
 		for _, a := range apps {
 			marker := " "
 			if a.Name == bound {
 				marker = ui.Cyan("→")
 			}
-			t.Row(marker, a.Name, a.Image, a.Tag, ui.Status(a.Status), ui.Age(a.CreatedAt))
+			row := append([]any{marker, a.Name}, appLiveCells(a)...)
+			row = append(row, orDash(a.Tag), ui.Age(a.CreatedAt))
+			if wide() {
+				row = append(row, a.Image, orDash(a.RuntimeKind), orDash(firstNonEmpty(a.Node, a.ServerName)))
+			}
+			t.Row(row...)
 		}
 		t.Print()
 		return nil
 	},
+}
+
+// appLiveCells falls back to the stored status, with no readiness or restarts, when the server sent no live state.
+func appLiveCells(a api.App) []any {
+	if a.Live == nil {
+		return []any{orDash(""), ui.Status(a.Status), orDash("")}
+	}
+	ready := fmt.Sprintf("%d/%d", a.Live.Ready, a.Live.Desired)
+	if a.Live.Ready < a.Live.Desired {
+		ready = ui.Yellow(ready)
+	}
+	restarts := strconv.Itoa(a.Live.RestartCount)
+	if a.Live.RestartCount > 0 {
+		restarts = ui.Yellow(restarts)
+	}
+	return []any{ready, ui.Status(a.Live.Status), restarts}
 }
