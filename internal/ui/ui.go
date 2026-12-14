@@ -140,11 +140,23 @@ func (t *Table) Row(cells ...any) {
 }
 
 func (t *Table) Render(w io.Writer) {
-	widths := make([]int, len(t.headers))
-	for i, h := range t.headers {
+	headers, rows := t.headers, t.rows
+	// An unnamed first column is a marker gutter (→ current item): dropped when no row is marked, one space wide otherwise.
+	gutter := len(headers) > 0 && headers[0] == ""
+	if gutter && !t.marked() {
+		headers, rows = headers[1:], make([][]string, len(t.rows))
+		for i, r := range t.rows {
+			if len(r) > 0 {
+				rows[i] = r[1:]
+			}
+		}
+		gutter = false
+	}
+	widths := make([]int, len(headers))
+	for i, h := range headers {
 		widths[i] = visibleWidth(h)
 	}
-	for _, r := range t.rows {
+	for _, r := range rows {
 		for i, c := range r {
 			if i < len(widths) {
 				if vw := visibleWidth(c); vw > widths[i] {
@@ -153,22 +165,37 @@ func (t *Table) Render(w io.Writer) {
 			}
 		}
 	}
+	cell := func(s string, i int) string {
+		if gutter && i == 0 {
+			return s + strings.Repeat(" ", widths[0]-visibleWidth(s)+1)
+		}
+		return pad(s, widths[i], i == len(headers)-1)
+	}
 	var b strings.Builder
 	var line strings.Builder
-	for i, h := range t.headers {
-		line.WriteString(pad(h, widths[i], i == len(t.headers)-1))
+	for i, h := range headers {
+		line.WriteString(cell(h, i))
 	}
 	b.WriteString(Dim(strings.TrimRight(line.String(), " ")))
 	b.WriteByte('\n')
-	for _, r := range t.rows {
+	for _, r := range rows {
 		line.Reset()
 		for i, c := range r {
-			line.WriteString(pad(c, widths[i], i == len(t.headers)-1))
+			line.WriteString(cell(c, i))
 		}
 		b.WriteString(strings.TrimRight(line.String(), " "))
 		b.WriteByte('\n')
 	}
 	fmt.Fprint(w, b.String())
+}
+
+func (t *Table) marked() bool {
+	for _, r := range t.rows {
+		if len(r) > 0 && visibleWidth(strings.TrimSpace(r[0])) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *Table) Print() { t.Render(os.Stdout) }
