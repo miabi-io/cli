@@ -869,6 +869,14 @@ func (c *cancelOnClose) Close() error {
 	return err
 }
 
+func (c *Client) AppManifest(ctx context.Context, ws, app string, includeJobs bool) ([]byte, error) {
+	path := fmt.Sprintf("/api/v1/workspaces/%s/apps/%s/manifest", ws, url.PathEscape(app))
+	if includeJobs {
+		path += "?include_jobs=true"
+	}
+	return c.getRaw(ctx, path)
+}
+
 // getRaw buffers the body; use streamRaw for anything that can be large.
 func (c *Client) getRaw(ctx context.Context, path string) ([]byte, error) {
 	resp, err := c.c.Get(path).WithContext(ctx).Timeout(FileTransferTimeout).Do()
