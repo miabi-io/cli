@@ -139,6 +139,7 @@ miabi use web                      # bind a default app (per workspace)
 
 miabi apps ls                      # ready, live status, restarts, tag (→ marks the bound app)
 miabi apps ls -o wide              # also image, runtime and node
+miabi apps manifest web > web.yaml # export the app as a miabi.io/v1 manifest
 miabi apps create web (--image miabi/guestbook [--tag 1.0] | --git-repo <url> [--git-ref main]) [--port 3000] [--location <name>] [--node <name>] [--use]
 miabi apps deploy      [web] --tag $SHA [--strategy rolling] [--no-cache] [--wait] [--timeout 10m]
 miabi apps start|stop|restart [web]               # control the app's container
