@@ -1,6 +1,6 @@
 # miabi CLI
 
-The imperative client for a [Miabi](https://github.com/miabi-io/miabi) control panel.
+The command-line client for [Miabi](https://github.com/miabi-io/miabi), the open-source platform for building and operating your own cloud.
 Drive the deploy flow from a terminal or CI — `miabi apps deploy web --tag $SHA --wait`
 updates the image, deploys, blocks until the deployment is terminal, and **exits
 non‑zero on failure**.

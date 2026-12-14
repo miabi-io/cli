@@ -57,8 +57,9 @@ func serverFlag() string { return firstNonEmpty(flagServer, flagURL) }
 
 var rootCmd = &cobra.Command{
 	Use:   "miabi",
-	Short: "Imperative client for a Miabi control panel",
-	Long: "miabi drives the deploy flow against a Miabi panel's /api/v1 HTTP API.\n\n" +
+	Short: "Command-line client for Miabi, the open-source platform for building and operating your own cloud",
+	Long: "miabi drives a Miabi server through its /api/v1 HTTP API, and installs and manages\n" +
+		"Miabi hosts with `miabi system`.\n\n" +
 		"Authenticate with MIABI_SERVER + MIABI_TOKEN (or `miabi login`), pick a workspace\n" +
 		"with `miabi workspace switch`, and bind a default app with `miabi use <app>` so\n" +
 		"app commands need no argument.",

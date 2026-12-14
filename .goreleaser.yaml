@@ -40,7 +40,7 @@ brews:
   - name: miabi
     ids: [miabi]
     homepage: "https://miabi.io"
-    description: "Command-line client for the Miabi control panel"
+    description: "Command-line client for Miabi, the open-source platform for building and operating your own cloud"
     license: "AGPL-3.0-or-later"
     directory: Formula
     repository:
