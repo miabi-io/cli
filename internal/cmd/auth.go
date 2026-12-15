@@ -86,8 +86,11 @@ var loginCmd = &cobra.Command{
 		"(use this in CI). With --no-browser, prints the token page URL and reads a pasted\n" +
 		"token instead — for machines that can't open a local callback.\n\n" +
 		"--scopes narrows what the token may do: read, write, deploy. Use --scopes read for\n" +
-		"a context you only read from, such as one serving `miabi mcp` to an AI assistant.",
-	Example: "  # A read-only context, for `miabi mcp`:\n" +
+		"a context you only read from, such as one serving `miabi mcp` to an AI assistant.\n\n" +
+		"--workspace also makes that workspace the context's active one.",
+	Example: "  # Sign in and pick the workspace in one step:\n" +
+		"  miabi login --server https://miabi.example.com --workspace acme\n\n" +
+		"  # A read-only context, for `miabi mcp`:\n" +
 		"  miabi login --context prod-ro --scopes read\n\n" +
 		"  # Deploy-only credentials for CI:\n" +
 		"  miabi login --scopes deploy",
@@ -133,7 +136,7 @@ func runTokenLogin() error {
 	if err != nil {
 		return fmt.Errorf("token rejected: %w", err)
 	}
-	return saveLogin(eff.URL, eff.Token, config.Server{URL: eff.URL, CA: eff.CA, InsecureSkip: eff.InsecureSkip}, me)
+	return saveLogin(c, eff.URL, eff.Token, config.Server{URL: eff.URL, CA: eff.CA, InsecureSkip: eff.InsecureSkip}, me)
 }
 
 // runLoopbackLogin receives a single-use code to exchange, so the token never touches the clipboard or terminal.
@@ -242,7 +245,7 @@ func persistBrowserLogin(serverURL, token string, wantScopes []string) error {
 	if err := assertScopes(wantScopes, me.Auth.Scopes); err != nil {
 		return err
 	}
-	return saveLogin(serverURL, token, config.Server{URL: serverURL, CA: flagCA, InsecureSkip: flagInsecure}, me)
+	return saveLogin(c, serverURL, token, config.Server{URL: serverURL, CA: flagCA, InsecureSkip: flagInsecure}, me)
 }
 
 // assertScopes catches a server older than --scopes that ignores the flag and mints its full default.
@@ -270,7 +273,18 @@ func assertScopes(want, got []string) error {
 		strings.Join(got, ", "), strings.Join(want, ", "))
 }
 
-func saveLogin(serverURL, token string, server config.Server, me *api.Me) error {
+func saveLogin(c *api.Client, serverURL, token string, server config.Server, me *api.Me) error {
+	var ws *api.Workspace
+	var wsErr error
+	if flagWorkspace != "" {
+		var all []api.Workspace
+		if all, wsErr = c.Workspaces(context.Background()); wsErr == nil {
+			var w api.Workspace
+			if w, wsErr = findWorkspace(all, flagWorkspace); wsErr == nil {
+				ws = &w
+			}
+		}
+	}
 	f, err := config.Load()
 	if err != nil {
 		return err
@@ -280,6 +294,9 @@ func saveLogin(serverURL, token string, server config.Server, me *api.Me) error 
 	ctx.Server = server
 	ctx.Token = token
 	ctx.User = &config.Identity{Name: me.Name, Username: me.Username, Email: me.Email}
+	if ws != nil {
+		bindWorkspace(ctx, *ws)
+	}
 	if err := config.Save(f); err != nil {
 		return err
 	}
@@ -289,6 +306,13 @@ func saveLogin(serverURL, token string, server config.Server, me *api.Me) error 
 	}
 	fmt.Printf("Logged in as %s <%s> at %s\n", who, me.Email, serverURL)
 	fmt.Printf("Context %q saved to %s\n", name, config.Path())
+	if ws != nil {
+		fmt.Printf("Active workspace is now %s [id %d]\n", workspaceLabel(*ws), ws.ID)
+	}
+	// The sign-in is kept, so a mistyped workspace costs a `miabi workspace use`, not another browser round-trip.
+	if wsErr != nil {
+		return fmt.Errorf("signed in, but %w — pick one with `miabi workspace use <name>`", wsErr)
+	}
 	return nil
 }
 
