@@ -253,6 +253,18 @@ func (c *Client) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return ws, c.get(ctx, "/api/v1/workspaces", &ws)
 }
 
+type CreateWorkspaceRequest struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// CreateWorkspace returns the workspace as created: a taken name comes back with a suffix.
+func (c *Client) CreateWorkspace(ctx context.Context, req CreateWorkspaceRequest) (*Workspace, error) {
+	var w Workspace
+	return &w, c.post(ctx, "/api/v1/workspaces", req, &w)
+}
+
 // ResolveWorkspaceName falls back to fallback, then the sole visible workspace; it always returns a name.
 func (c *Client) ResolveWorkspaceName(ctx context.Context, ref, fallback string) (string, error) {
 	if ref == "" {

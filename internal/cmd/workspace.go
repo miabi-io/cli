@@ -31,8 +31,18 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var (
+	wsCreateDisplayName string
+	wsCreateDescription string
+	wsCreateUse         bool
+)
+
 func init() {
-	workspaceCmd.AddCommand(workspaceListCmd, workspaceShowCmd, workspaceSwitchCmd)
+	f := workspaceCreateCmd.Flags()
+	f.StringVar(&wsCreateDisplayName, "display-name", "", "label shown in the console (default: the name)")
+	f.StringVar(&wsCreateDescription, "description", "", "free-text description")
+	f.BoolVar(&wsCreateUse, "use", false, "make the new workspace the active one (like `miabi workspace switch`)")
+	workspaceCmd.AddCommand(workspaceListCmd, workspaceShowCmd, workspaceSwitchCmd, workspaceCreateCmd)
 	rootCmd.AddCommand(workspaceCmd)
 }
 
@@ -144,6 +154,59 @@ var workspaceSwitchCmd = &cobra.Command{
 			return err
 		}
 		fmt.Printf("Active workspace is now %s [id %d]\n", workspaceLabel(w), w.ID)
+		return nil
+	},
+}
+
+var workspaceCreateCmd = &cobra.Command{
+	Use:   "create <name> [--display-name D] [--description D] [--use]",
+	Short: "Create a workspace you own",
+	Long: "Creates a workspace owned by you. The name is the workspace's handle in URLs and\n" +
+		"`miabi workspace switch`; if it is taken, the server adds a suffix and the\n" +
+		"command prints the name it got. Whether you may create workspaces, and how\n" +
+		"many, is set by the server's policy and your plan.",
+	Example: "  miabi workspace create demo --use\n" +
+		"  miabi ws create shop-staging --display-name \"Shop (staging)\"",
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c, eff, err := newClient()
+		if err != nil {
+			return err
+		}
+		w, err := c.CreateWorkspace(context.Background(), api.CreateWorkspaceRequest{
+			Name:        args[0],
+			DisplayName: wsCreateDisplayName,
+			Description: wsCreateDescription,
+		})
+		if err != nil {
+			return err
+		}
+		if wsCreateUse {
+			f, err := config.Load()
+			if err != nil {
+				return err
+			}
+			cur, err := bindContext(f, eff)
+			if err != nil {
+				return err
+			}
+			bindWorkspace(cur, *w)
+			if err := config.Save(f); err != nil {
+				return err
+			}
+		}
+		if structured() {
+			return emit(w)
+		}
+		fmt.Printf("Created workspace %s [id %d]\n", workspaceLabel(*w), w.ID)
+		if w.Name != args[0] {
+			ui.Warn("%q was taken or not a valid handle, so the workspace is named %s", args[0], ui.Bold(w.Name))
+		}
+		if wsCreateUse {
+			fmt.Printf("Active workspace is now %s\n", w.Name)
+		} else {
+			fmt.Printf("Switch to it with: miabi workspace switch %s\n", w.Name)
+		}
 		return nil
 	},
 }
