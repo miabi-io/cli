@@ -69,6 +69,8 @@ type Context struct {
 	User      *Identity     `yaml:"user,omitempty"`
 	Workspace *WorkspaceRef `yaml:"workspace,omitempty"`
 	App       *AppRef       `yaml:"app,omitempty"`
+	// PreviousWorkspace is where `miabi workspace use -` goes back to.
+	PreviousWorkspace *WorkspaceRef `yaml:"previous_workspace,omitempty"`
 }
 
 // contextYAML mirrors Context without its (Un)marshalers so encoding does not recurse.
@@ -78,6 +80,8 @@ type contextYAML struct {
 	User      *Identity     `yaml:"user,omitempty"`
 	Workspace *WorkspaceRef `yaml:"workspace,omitempty"`
 	App       *AppRef       `yaml:"app,omitempty"`
+	// PreviousWorkspace is where `miabi workspace use -` goes back to.
+	PreviousWorkspace *WorkspaceRef `yaml:"previous_workspace,omitempty"`
 }
 
 // MarshalYAML base64-encodes the token: obfuscation only, not encryption.

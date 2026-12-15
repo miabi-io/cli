@@ -19,7 +19,16 @@
 
 package cmd
 
-import "testing"
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/miabi-io/cli/internal/config"
+)
 
 func TestWorkspaceSwitchForms(t *testing.T) {
 	for _, args := range [][]string{{"ws", "switch", "dev"}, {"ws", "use", "dev"}, {"workspace", "use", "42"}} {
@@ -38,7 +47,62 @@ func TestBareWorkspaceListsAndRefusesNames(t *testing.T) {
 	if err != nil || got != workspaceCmd || len(rest) != 0 {
 		t.Fatalf("bare ws: %v %v %v", got.Name(), rest, err)
 	}
-	if err := workspaceCmd.ValidateArgs([]string{"dev"}); err == nil {
+	err = workspaceCmd.ValidateArgs([]string{"dev"})
+	if err == nil {
 		t.Fatal("`miabi ws dev` should be refused, not switch")
+	}
+	if !strings.Contains(err.Error(), "miabi ws use dev") {
+		t.Fatalf("refusal should point at the switch command: %v", err)
+	}
+}
+
+func runWorkspaceSwitch(t *testing.T, ref string) (*config.Context, error) {
+	t.Helper()
+	err := workspaceSwitchCmd.RunE(workspaceSwitchCmd, []string{ref})
+	f, lerr := config.Load()
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	return f.CurrentContext(), err
+}
+
+func TestWorkspaceUseDashGoesBack(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"success":true,"data":[{"id":1,"name":"prod"},{"id":2,"name":"dev"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("MIABI_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
+	f, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := f.EnsureCurrent()
+	cur.Server.URL, cur.Token = srv.URL, "mb_test"
+	if err := config.Save(f); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := runWorkspaceSwitch(t, "-"); err == nil || !strings.Contains(err.Error(), "no previous workspace") {
+		t.Fatalf("use - with no history: %v", err)
+	}
+	if _, err := runWorkspaceSwitch(t, "prod"); err != nil {
+		t.Fatal(err)
+	}
+	cur, err = runWorkspaceSwitch(t, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur.Workspace.Name != "dev" || cur.PreviousWorkspace == nil || cur.PreviousWorkspace.Name != "prod" {
+		t.Fatalf("after use dev: %+v / %+v", cur.Workspace, cur.PreviousWorkspace)
+	}
+	if cur, err = runWorkspaceSwitch(t, "-"); err != nil {
+		t.Fatal(err)
+	}
+	if cur.Workspace.Name != "prod" || cur.PreviousWorkspace.Name != "dev" {
+		t.Fatalf("after use -: %+v / %+v", cur.Workspace, cur.PreviousWorkspace)
+	}
+	if cur, _ = runWorkspaceSwitch(t, "prod"); cur.PreviousWorkspace.Name != "dev" {
+		t.Fatalf("switching to the active workspace should keep the previous one: %+v", cur.PreviousWorkspace)
 	}
 }

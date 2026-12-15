@@ -53,7 +53,13 @@ var workspaceCmd = &cobra.Command{
 	Long: `Manage the active workspace, and move workspaces between Miabi servers.
 
 Without a subcommand, list your workspaces. Switch with "miabi ws use <name>".`,
-	Args: cobra.NoArgs,
+	Args: func(_ *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		return fmt.Errorf("unknown command %q for \"miabi workspace\"; to switch to workspace %s, run: miabi ws use %s",
+			args[0], args[0], args[0])
+	},
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return workspaceListCmd.RunE(cmd, nil)
 	},
@@ -123,21 +129,15 @@ var workspaceShowCmd = &cobra.Command{
 }
 
 var workspaceSwitchCmd = &cobra.Command{
-	Use:               "switch <name-or-id>",
+	Use:               "switch <name-or-id | ->",
 	Aliases:           []string{"use"},
 	Short:             "Set the active workspace, persisting it to config",
+	Long:              "Sets the active workspace of the current context. Pass - to go back to the previous one.",
+	Example:           "  miabi ws use dev\n  miabi ws switch 42\n  miabi ws use -",
 	Args:              cobra.ExactArgs(1),
 	ValidArgsFunction: completeWorkspaces,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		c, eff, err := newClient()
-		if err != nil {
-			return err
-		}
-		ws, err := c.Workspaces(context.Background())
-		if err != nil {
-			return err
-		}
-		w, err := findWorkspace(ws, args[0])
 		if err != nil {
 			return err
 		}
@@ -146,6 +146,21 @@ var workspaceSwitchCmd = &cobra.Command{
 			return err
 		}
 		cur, err := bindContext(f, eff)
+		if err != nil {
+			return err
+		}
+		ref := args[0]
+		if ref == "-" {
+			if cur.PreviousWorkspace == nil {
+				return fmt.Errorf("no previous workspace to go back to in context %q", f.SelectedName(flagContext))
+			}
+			ref = strconv.FormatUint(uint64(cur.PreviousWorkspace.ID), 10)
+		}
+		ws, err := c.Workspaces(context.Background())
+		if err != nil {
+			return err
+		}
+		w, err := findWorkspace(ws, ref)
 		if err != nil {
 			return err
 		}
@@ -225,6 +240,7 @@ func bindWorkspace(cur *config.Context, w api.Workspace) {
 	// The bound app belongs to the old workspace, so clear it when the workspace changes.
 	if cur.Workspace == nil || cur.Workspace.ID != w.ID {
 		cur.App = nil
+		cur.PreviousWorkspace = cur.Workspace
 	}
 	cur.Workspace = &config.WorkspaceRef{ID: w.ID, Name: w.Name, DisplayName: w.DisplayName}
 }
