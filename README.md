@@ -84,6 +84,9 @@ export MIABI_TOKEN=mb_…            # an API key with the `deploy` scope
 
 # …or persist it:
 miabi --server "$MIABI_SERVER" --token "$MIABI_TOKEN" login
+
+# sign in and make acme the active workspace in one step
+miabi login --server https://miabi.example.com --workspace acme
 ```
 
 `~/.miabi/config.yaml` (written by `login` / `workspace switch`, mode `0600`) holds

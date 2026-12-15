@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/miabi-io/cli/internal/api"
 	"github.com/miabi-io/cli/internal/config"
 	"github.com/miabi-io/cli/internal/ui"
 	"github.com/spf13/cobra"
@@ -126,34 +127,50 @@ var workspaceSwitchCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		ref := args[0]
-		idMatch, _ := strconv.ParseUint(ref, 10, 64)
-		for _, w := range ws {
-			if w.Name == ref || w.UID == ref || (idMatch != 0 && w.ID == uint(idMatch)) {
-				f, err := config.Load()
-				if err != nil {
-					return err
-				}
-				cur, err := bindContext(f, eff)
-				if err != nil {
-					return err
-				}
-				cur.Workspace = &config.WorkspaceRef{ID: w.ID, Name: w.Name, DisplayName: w.DisplayName}
-				// The bound app belongs to the old workspace, so clear it on a switch.
-				cur.App = nil
-				if err := config.Save(f); err != nil {
-					return err
-				}
-				label := w.Name
-				if w.DisplayName != "" {
-					label = fmt.Sprintf("%s (%s)", w.DisplayName, w.Name)
-				}
-				fmt.Printf("Active workspace is now %s [id %d]\n", label, w.ID)
-				return nil
-			}
+		w, err := findWorkspace(ws, args[0])
+		if err != nil {
+			return err
 		}
-		return fmt.Errorf("workspace %q not found among your workspaces", ref)
+		f, err := config.Load()
+		if err != nil {
+			return err
+		}
+		cur, err := bindContext(f, eff)
+		if err != nil {
+			return err
+		}
+		bindWorkspace(cur, w)
+		if err := config.Save(f); err != nil {
+			return err
+		}
+		fmt.Printf("Active workspace is now %s [id %d]\n", workspaceLabel(w), w.ID)
+		return nil
 	},
+}
+
+func findWorkspace(ws []api.Workspace, ref string) (api.Workspace, error) {
+	idMatch, _ := strconv.ParseUint(ref, 10, 64)
+	for _, w := range ws {
+		if w.Name == ref || w.UID == ref || (idMatch != 0 && w.ID == uint(idMatch)) {
+			return w, nil
+		}
+	}
+	return api.Workspace{}, fmt.Errorf("workspace %q not found among your workspaces", ref)
+}
+
+func bindWorkspace(cur *config.Context, w api.Workspace) {
+	// The bound app belongs to the old workspace, so clear it when the workspace changes.
+	if cur.Workspace == nil || cur.Workspace.ID != w.ID {
+		cur.App = nil
+	}
+	cur.Workspace = &config.WorkspaceRef{ID: w.ID, Name: w.Name, DisplayName: w.DisplayName}
+}
+
+func workspaceLabel(w api.Workspace) string {
+	if w.DisplayName != "" {
+		return fmt.Sprintf("%s (%s)", w.DisplayName, w.Name)
+	}
+	return w.Name
 }
 
 func completeWorkspaces(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
