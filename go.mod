@@ -4,8 +4,8 @@ go 1.27.4
 
 require (
 	github.com/containerd/errdefs v1.0.0
-	github.com/jkaninda/okapi v1.2.1
-	github.com/miabi-io/miabi v1.10.34
+	github.com/jkaninda/okapi v1.2.2
+	github.com/miabi-io/miabi v1.10.35
 	github.com/moby/moby/api v1.57.0
 	github.com/moby/moby/client v0.6.3
 	github.com/spf13/cobra v1.10.2
