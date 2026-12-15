@@ -685,6 +685,48 @@ type Plan struct {
 	Changes []Change `json:"changes"`
 }
 
+type TopologyNode struct {
+	Key    string      `json:"key"`
+	Kind   string      `json:"kind"`
+	Name   string      `json:"name"`
+	Status string      `json:"status"` // synced | out_of_sync | missing | orphaned
+	LiveID uint        `json:"live_id,omitempty"`
+	Slug   string      `json:"slug,omitempty"`
+	Health string      `json:"health,omitempty"`
+	URL    string      `json:"url,omitempty"`
+	Fields []FieldDiff `json:"fields,omitempty"`
+}
+
+type TopologyEdge struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Type string `json:"type"`
+}
+
+type Topology struct {
+	Nodes  []TopologyNode `json:"nodes"`
+	Edges  []TopologyEdge `json:"edges"`
+	Counts map[string]int `json:"counts,omitempty"`
+	Error  string         `json:"error,omitempty"`
+	Live   bool           `json:"live,omitempty"`
+}
+
+type GitSource struct {
+	ID               uint       `json:"id"`
+	Name             string     `json:"name"`
+	DisplayName      string     `json:"display_name,omitempty"`
+	RepoURL          string     `json:"repo_url"`
+	Ref              string     `json:"ref"`
+	Path             string     `json:"path"`
+	SyncPolicy       string     `json:"sync_policy"`
+	Prune            bool       `json:"prune"`
+	Status           string     `json:"status"`
+	Message          string     `json:"message,omitempty"`
+	LastSyncedCommit string     `json:"last_synced_commit,omitempty"`
+	LastSyncedAt     *time.Time `json:"last_synced_at,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+}
+
 type ApplyFailure struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
