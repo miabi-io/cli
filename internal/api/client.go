@@ -1123,6 +1123,24 @@ func (c *Client) PlanApply(ctx context.Context, ws string, manifests string, pru
 	return &p, c.post(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apply", ws), req, &p)
 }
 
+func (c *Client) ManifestTopology(ctx context.Context, ws string, manifests string) (*Topology, error) {
+	var t Topology
+	req := struct {
+		Manifests string `json:"manifests"`
+	}{manifests}
+	return &t, c.post(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apply/topology", ws), req, &t)
+}
+
+func (c *Client) GitSources(ctx context.Context, ws string) ([]GitSource, error) {
+	var out []GitSource
+	return out, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/gitops", ws), &out)
+}
+
+func (c *Client) GitSourceTopology(ctx context.Context, ws string, id uint) (*Topology, error) {
+	var t Topology
+	return &t, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/gitops/%d/topology", ws, id), &t)
+}
+
 func (c *Client) Apply(ctx context.Context, ws string, manifests string, prune, force bool) (*ApplyResult, error) {
 	var r ApplyResult
 	req := ApplyRequest{Manifests: manifests, Prune: prune, Force: force, DryRun: false}
