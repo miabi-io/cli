@@ -52,11 +52,13 @@ type Workspace struct {
 }
 
 type App struct {
-	ID          uint   `json:"id"`
-	Name        string `json:"name"`
-	DisplayName string `json:"display_name"`
-	Image       string `json:"image"`
-	Tag         string `json:"tag"`
+	ID          uint     `json:"id"`
+	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
+	Image       string   `json:"image"`
+	Tag         string   `json:"tag"`
+	Command     []string `json:"command,omitempty"`
+	Entrypoint  []string `json:"entrypoint,omitempty"`
 	// SourceType is "image" or "git".
 	SourceType       string    `json:"source_type"`
 	GitRepo          string    `json:"git_repo,omitempty"`
@@ -95,6 +97,7 @@ type CreateAppRequest struct {
 	BuildMethod string   `json:"build_method,omitempty"`
 	Port        int      `json:"port,omitempty"`
 	Command     []string `json:"command,omitempty"`
+	Entrypoint  []string `json:"entrypoint,omitempty"`
 }
 
 // SetAppSourceRequest is a whole-source replacement; the server clears the other source's fields.

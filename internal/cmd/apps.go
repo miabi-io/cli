@@ -23,6 +23,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/miabi-io/cli/internal/api"
 	"github.com/miabi-io/cli/internal/config"
@@ -40,6 +41,8 @@ var (
 	appCreateNode        string
 	appCreateLocation    string
 	appCreateUse         bool
+	appCreateCommand     string
+	appCreateEntrypoint  string
 	appRmYes             bool
 )
 
@@ -51,6 +54,8 @@ func init() {
 	f.StringVar(&appCreateGitRef, "git-ref", "", "git branch/ref (git source)")
 	f.StringVar(&appCreateBuildMethod, "build-method", "", "git build method: auto | dockerfile | buildpack")
 	f.IntVar(&appCreatePort, "port", 0, "primary container port")
+	f.StringVar(&appCreateCommand, "command", "", "override the image CMD (space-separated args)")
+	f.StringVar(&appCreateEntrypoint, "entrypoint", "", `override the image ENTRYPOINT (space-separated); --entrypoint "" clears it`)
 	f.StringVar(&appCreateNode, "node", "", nodeFlagHelp)
 	f.StringVar(&appCreateLocation, "location", "", locationFlagHelp)
 	f.BoolVar(&appCreateUse, "use", false, "bind the new app as the current app (like `miabi use`)")
@@ -155,6 +160,8 @@ var appCreateCmd = &cobra.Command{
 			GitRef:      appCreateGitRef,
 			BuildMethod: appCreateBuildMethod,
 			Port:        appCreatePort,
+			Command:     strings.Fields(appCreateCommand),
+			Entrypoint:  entrypointFlag(cmd, appCreateEntrypoint),
 		})
 		if err != nil {
 			return err
@@ -296,4 +303,15 @@ func appLiveCells(a api.App) []any {
 		restarts = ui.Yellow(restarts)
 	}
 	return []any{ready, ui.Status(a.Live.Status), restarts}
+}
+
+// Like docker run, an explicit empty --entrypoint clears the image ENTRYPOINT, which the API spells [""].
+func entrypointFlag(cmd *cobra.Command, v string) []string {
+	if !cmd.Flags().Changed("entrypoint") {
+		return nil
+	}
+	if f := strings.Fields(v); len(f) > 0 {
+		return f
+	}
+	return []string{""}
 }
