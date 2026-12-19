@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -65,12 +66,33 @@ var registryCmd = &cobra.Command{
 		"  miabi registry rm old-api",
 }
 
+// The registry routes resolve a named workspace themselves; looking it up first would refuse a registry-only key.
+func registryContext() (context.Context, *api.Client, string, error) {
+	ctx := context.Background()
+	c, eff, err := newClient()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if ref := firstNonEmpty(flagWorkspace, savedWorkspace(eff)); ref != "" {
+		return ctx, c, ref, nil
+	}
+	ws, err := workspaceRef(ctx, c, eff)
+	var ae *api.APIError
+	if errors.As(err, &ae) && ae.StatusCode == http.StatusForbidden {
+		return nil, nil, "", fmt.Errorf("%w\nA registry-only key can't look up its workspace: pass --workspace <name>", err)
+	}
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return ctx, c, ws, nil
+}
+
 var regLsCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list"},
 	Short:   "List repositories with their tag count and size",
 	RunE: func(_ *cobra.Command, _ []string) error {
-		ctx, c, ws, err := configContext()
+		ctx, c, ws, err := registryContext()
 		if err != nil {
 			return err
 		}
@@ -104,7 +126,7 @@ var regUsageCmd = &cobra.Command{
 	Use:   "usage",
 	Short: "Show the storage the workspace's registry uses",
 	RunE: func(_ *cobra.Command, _ []string) error {
-		ctx, c, ws, err := configContext()
+		ctx, c, ws, err := registryContext()
 		if err != nil {
 			return err
 		}
@@ -151,7 +173,7 @@ var regTagsLsCmd = &cobra.Command{
 	Short:   "List a repository's tags, newest first",
 	Args:    cobra.ExactArgs(1),
 	RunE: func(_ *cobra.Command, args []string) error {
-		ctx, c, ws, err := configContext()
+		ctx, c, ws, err := registryContext()
 		if err != nil {
 			return err
 		}
@@ -199,7 +221,7 @@ var regTagsRmCmd = &cobra.Command{
 		case !byRule && len(named) == 0:
 			return errors.New("name at least one tag, or use --keep / --older-than")
 		}
-		ctx, c, ws, err := configContext()
+		ctx, c, ws, err := registryContext()
 		if err != nil {
 			return err
 		}
@@ -353,7 +375,7 @@ var regRmCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(_ *cobra.Command, args []string) error {
 		repo := args[0]
-		ctx, c, ws, err := configContext()
+		ctx, c, ws, err := registryContext()
 		if err != nil {
 			return err
 		}
