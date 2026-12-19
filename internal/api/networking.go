@@ -104,9 +104,9 @@ func (c *Client) Routes(ctx context.Context, ws string) ([]Route, error) {
 	return out, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/routes", ws), &out)
 }
 
-func (c *Client) Domains(ctx context.Context, ws string) ([]Domain, error) {
+func (c *Client) Domains(ctx context.Context, ws, sort string) ([]Domain, error) {
 	var out []Domain
-	return out, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/domains", ws), &out)
+	return out, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/domains", ws), sort), &out)
 }
 
 func (c *Client) JobDefinitions(ctx context.Context, ws string) ([]JobDefinition, error) {
@@ -115,13 +115,13 @@ func (c *Client) JobDefinitions(ctx context.Context, ws string) ([]JobDefinition
 }
 
 // JobRuns returns the newest runs first; the server caps the list at 200.
-func (c *Client) JobRuns(ctx context.Context, ws string, appID uint) ([]JobRun, error) {
+func (c *Client) JobRuns(ctx context.Context, ws string, appID uint, sort string) ([]JobRun, error) {
 	path := fmt.Sprintf("/api/v1/workspaces/%s/jobs", ws)
 	if appID > 0 {
 		path += fmt.Sprintf("?app_id=%d", appID)
 	}
 	var out []JobRun
-	return out, c.get(ctx, path, &out)
+	return out, c.get(ctx, withSort(path, sort), &out)
 }
 
 func (c *Client) CronJobs(ctx context.Context, ws string) ([]CronJob, error) {

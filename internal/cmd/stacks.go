@@ -57,6 +57,7 @@ var (
 )
 
 func init() {
+	addSortFlag(stackLsCmd, "name", "apps", "status", "created_at")
 	f := stackImportCmd.Flags()
 	f.StringVarP(&stackImportFile, "file", "f", "", "Compose file, or '-' for stdin (default: compose.yaml, compose.yml, docker-compose.yaml or docker-compose.yml)")
 	f.StringArrayVar(&stackImportEnvFiles, "env-file", nil, "env file to send instead of the .env beside the Compose file; repeat to merge, a later key wins")
@@ -178,12 +179,16 @@ var stackLsCmd = &cobra.Command{
 	Aliases: []string{"list"},
 	Short:   "List the workspace's stacks",
 	Args:    cobra.NoArgs,
-	RunE: func(_ *cobra.Command, _ []string) error {
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx, c, ws, err := configContext()
 		if err != nil {
 			return err
 		}
-		stacks, err := c.Stacks(ctx, ws)
+		stacks, err := c.StacksSorted(ctx, ws, sort)
 		if err != nil {
 			return err
 		}

@@ -31,6 +31,7 @@ import (
 )
 
 func init() {
+	addSortFlag(volLsCmd, "name", "size", "node", "created_at")
 	volCreateCmd.Flags().IntVar(&volSizeMB, "size-mb", 0, "declared capacity in MB (0 = unbounded)")
 	volCreateCmd.Flags().StringVar(&volNode, "node", "", nodeFlagHelp+"; fixed once created")
 	volCreateCmd.Flags().StringVar(&volLocation, "location", "", locationFlagHelp)
@@ -107,7 +108,11 @@ var volLsCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list"},
 	Short:   "List volumes in the workspace",
-	RunE: func(_ *cobra.Command, _ []string) error {
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx := context.Background()
 		c, eff, err := newClient()
 		if err != nil {
@@ -117,7 +122,7 @@ var volLsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		vols, err := c.Volumes(ctx, ws)
+		vols, err := c.VolumesSorted(ctx, ws, sort)
 		if err != nil {
 			return err
 		}

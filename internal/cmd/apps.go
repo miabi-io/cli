@@ -48,6 +48,7 @@ var (
 )
 
 func init() {
+	addSortFlag(appLsCmd, "name", "status", "node", "last_deployed_at", "created_at")
 	f := appCreateCmd.Flags()
 	f.StringVar(&appCreateImage, "image", "", "container image (image source, e.g. miabi/guestbook)")
 	f.StringVar(&appCreateTag, "tag", "", "image tag (image source; default: latest)")
@@ -258,6 +259,10 @@ var appLsCmd = &cobra.Command{
 	Aliases: []string{"list"},
 	Short:   "List applications in the workspace",
 	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx := context.Background()
 		c, eff, err := newClient()
 		if err != nil {
@@ -267,7 +272,7 @@ var appLsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		apps, err := c.AppsLive(ctx, ws)
+		apps, err := c.AppsLive(ctx, ws, sort)
 		if err != nil {
 			return err
 		}

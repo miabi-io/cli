@@ -42,6 +42,14 @@ func object(props map[string]any, required ...string) map[string]any {
 
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 
+func sortProp(fields ...string) map[string]any {
+	values := make([]string, 0, len(fields)*2)
+	for _, f := range fields {
+		values = append(values, f, "-"+f)
+	}
+	return map[string]any{"type": "string", "enum": values, "description": "sort field; a leading - sorts descending (default: newest first)"}
+}
+
 var wsProp = map[string]any{"type": "string", "description": "workspace name, UID, or id (default: the CLI's active workspace)"}
 
 // register drops write tools in read-only mode so they are never advertised.
@@ -95,7 +103,7 @@ func (s *Server) registerTools() {
 		def: toolDef{
 			Name:        "list_apps",
 			Description: "List applications in a workspace with their status.",
-			InputSchema: object(map[string]any{"workspace": wsProp}),
+			InputSchema: object(map[string]any{"workspace": wsProp, "sort": sortProp("name", "status", "node", "last_deployed_at", "created_at")}),
 		},
 		readOnly: true,
 		handler: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -103,7 +111,7 @@ func (s *Server) registerTools() {
 			if err != nil {
 				return nil, err
 			}
-			return s.client.Apps(ctx, ws)
+			return s.client.AppsSorted(ctx, ws, optString(args, "sort"))
 		},
 	})
 	s.register(tool{
@@ -220,7 +228,7 @@ func (s *Server) registerTools() {
 		def: toolDef{
 			Name:        "list_databases",
 			Description: "List database instances in a workspace.",
-			InputSchema: object(map[string]any{"workspace": wsProp}),
+			InputSchema: object(map[string]any{"workspace": wsProp, "sort": sortProp("name", "engine", "status", "size", "created_at")}),
 		},
 		readOnly: true,
 		handler: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -228,7 +236,7 @@ func (s *Server) registerTools() {
 			if err != nil {
 				return nil, err
 			}
-			return s.client.Databases(ctx, ws)
+			return s.client.DatabasesSorted(ctx, ws, optString(args, "sort"))
 		},
 	})
 	s.register(tool{
@@ -259,7 +267,7 @@ func (s *Server) registerTools() {
 		def: toolDef{
 			Name:        "list_secrets",
 			Description: "List secret names and metadata in a workspace. Values are never returned.",
-			InputSchema: object(map[string]any{"workspace": wsProp}),
+			InputSchema: object(map[string]any{"workspace": wsProp, "sort": sortProp("name", "created_at", "updated_at")}),
 		},
 		readOnly: true,
 		handler: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -267,7 +275,7 @@ func (s *Server) registerTools() {
 			if err != nil {
 				return nil, err
 			}
-			return s.client.Secrets(ctx, ws)
+			return s.client.SecretsSorted(ctx, ws, optString(args, "sort"))
 		},
 	})
 
