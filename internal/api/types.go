@@ -84,20 +84,21 @@ type AppLive struct {
 
 // CreateAppRequest: the server derives Name from DisplayName when Name is empty.
 type CreateAppRequest struct {
-	DisplayName string   `json:"display_name"`
-	Name        string   `json:"name,omitempty"`
-	ServerID    uint     `json:"server_id,omitempty"`
-	Node        string   `json:"node,omitempty"`
-	Location    string   `json:"location,omitempty"`
-	SourceType  string   `json:"source_type,omitempty"`
-	Image       string   `json:"image,omitempty"`
-	Tag         string   `json:"tag,omitempty"`
-	GitRepo     string   `json:"git_repo,omitempty"`
-	GitRef      string   `json:"git_ref,omitempty"`
-	BuildMethod string   `json:"build_method,omitempty"`
-	Port        int      `json:"port,omitempty"`
-	Command     []string `json:"command,omitempty"`
-	Entrypoint  []string `json:"entrypoint,omitempty"`
+	DisplayName string `json:"display_name"`
+	Name        string `json:"name,omitempty"`
+	ServerID    uint   `json:"server_id,omitempty"`
+	Node        string `json:"node,omitempty"`
+	Location    string `json:"location,omitempty"`
+	SourceType  string `json:"source_type,omitempty"`
+	Image       string `json:"image,omitempty"`
+	Tag         string `json:"tag,omitempty"`
+	GitRepo     string `json:"git_repo,omitempty"`
+	GitRef      string `json:"git_ref,omitempty"`
+	BuildMethod string `json:"build_method,omitempty"`
+	BuildOptions
+	Port       int      `json:"port,omitempty"`
+	Command    []string `json:"command,omitempty"`
+	Entrypoint []string `json:"entrypoint,omitempty"`
 }
 
 // SetAppSourceRequest is a whole-source replacement; the server clears the other source's fields.
@@ -113,6 +114,14 @@ type SetAppSourceRequest struct {
 	GitRepositoryID *uint  `json:"git_repository_id,omitempty"`
 	BuildMethod     string `json:"build_method,omitempty"`
 	Builder         string `json:"builder,omitempty"`
+	BuildOptions
+}
+
+type BuildOptions struct {
+	SourcePath  string            `json:"source_path,omitempty"`
+	Dockerfile  string            `json:"dockerfile,omitempty"`
+	BuildTarget string            `json:"build_target,omitempty"`
+	BuildArgs   map[string]string `json:"build_args,omitempty"`
 }
 
 // SourceChange is worth surfacing: none of it shows in the app record afterwards.
@@ -123,6 +132,9 @@ type SourceChange struct {
 	Switched bool `json:"switched"`
 	// PipelineRemoved is true when leaving git dropped a repo-owned pipeline.
 	PipelineRemoved bool `json:"pipeline_removed"`
+	// Repository names the saved Git repository the app now clones; RepositoryCreated is true when this call added it.
+	Repository        string `json:"repository,omitempty"`
+	RepositoryCreated bool   `json:"repository_created,omitempty"`
 	// RedeployRequired is true when the running container no longer matches the source.
 	RedeployRequired bool `json:"redeploy_required"`
 }
@@ -685,7 +697,8 @@ type FieldDiff struct {
 }
 
 type Plan struct {
-	Changes []Change `json:"changes"`
+	Changes  []Change `json:"changes"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type TopologyNode struct {
