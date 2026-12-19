@@ -39,6 +39,7 @@ var (
 	srcGitRepoID   uint
 	srcBuildMethod string
 	srcBuilder     string
+	srcBuild       buildFlags
 	srcYes         bool
 )
 
@@ -52,6 +53,7 @@ func init() {
 	f.UintVar(&srcGitRepoID, "git-repository-id", 0, "saved repository supplying the URL and credentials")
 	f.StringVar(&srcBuildMethod, "build-method", "", "git build method: auto | dockerfile | buildpack")
 	f.StringVar(&srcBuilder, "builder", "", "buildpack builder image (git source, advanced)")
+	srcBuild.register(f)
 	f.BoolVarP(&srcYes, "yes", "y", false, "skip the confirmation prompt when switching source type")
 
 	appSetSourceCmd.ValidArgsFunction = completeApps
@@ -70,7 +72,8 @@ var appSetSourceCmd = &cobra.Command{
 		"redeploy — the running container was built from the old source.",
 	Example: "  miabi apps set-source web --image nginx --tag 1.27\n" +
 		"  miabi apps set-source web --git-repo https://github.com/acme/web --git-ref main\n" +
-		"  miabi apps set-source web --git-repository-id 3 --build-method buildpack",
+		"  miabi apps set-source web --git-repository-id 3 --build-method buildpack\n" +
+		"  miabi apps set-source api --git-repo https://github.com/acme/mono --path services/api --target runtime",
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		req, err := buildSourceRequest()
@@ -120,6 +123,9 @@ var appSetSourceCmd = &cobra.Command{
 		} else {
 			ui.Success("Updated the %s source for %s", sourceLabel(res.Change.To), ui.Bold(appRef))
 		}
+		if res.Change.RepositoryCreated {
+			ui.Info("Added %s to Git repositories; for a private repository, add its credentials there in the console", ui.Bold(res.Change.Repository))
+		}
 		if res.Change.PipelineRemoved {
 			ui.Warn("Its repository pipeline was removed — it was bound to the previous repository.")
 		}
@@ -141,6 +147,9 @@ func buildSourceRequest() (api.SetAppSourceRequest, error) {
 		return api.SetAppSourceRequest{}, errors.New(
 			"pass either --image or --git-repo/--git-repository-id, not both — they select different sources")
 	case wantImage:
+		if srcBuild.set() {
+			return api.SetAppSourceRequest{}, errors.New("--path, --dockerfile, --target and --build-arg apply to a git source only")
+		}
 		req := api.SetAppSourceRequest{SourceType: "image", Image: image, Tag: strings.TrimSpace(srcTag)}
 		if srcRegistryID > 0 {
 			req.RegistryID = &srcRegistryID
@@ -154,6 +163,11 @@ func buildSourceRequest() (api.SetAppSourceRequest, error) {
 			BuildMethod: strings.TrimSpace(srcBuildMethod),
 			Builder:     strings.TrimSpace(srcBuilder),
 		}
+		opts, err := srcBuild.options()
+		if err != nil {
+			return api.SetAppSourceRequest{}, err
+		}
+		req.BuildOptions = opts
 		if srcGitRepoID > 0 {
 			req.GitRepositoryID = &srcGitRepoID
 		}

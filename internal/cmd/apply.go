@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/miabi-io/cli/internal/api"
+	"github.com/miabi-io/cli/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -85,6 +86,7 @@ var applyCmd = &cobra.Command{
 				return emit(plan)
 			}
 			printChanges(plan.Changes)
+			printPlanWarnings(plan)
 			fmt.Println("\n(dry run — nothing was applied)")
 			return nil
 		}
@@ -98,6 +100,7 @@ var applyCmd = &cobra.Command{
 		} else {
 			if res.Plan != nil {
 				printChanges(res.Plan.Changes)
+				printPlanWarnings(res.Plan)
 			}
 			fmt.Printf("\nApplied %d resource(s).\n", res.Applied)
 			for _, f := range res.Failures {
@@ -109,6 +112,12 @@ var applyCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+func printPlanWarnings(p *api.Plan) {
+	for _, w := range p.Warnings {
+		ui.Warn("%s", w)
+	}
 }
 
 // readManifests bundles the files as one multi-document YAML; "-" is stdin, a URL is fetched, a directory is walked.

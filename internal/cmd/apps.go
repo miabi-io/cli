@@ -37,6 +37,7 @@ var (
 	appCreateGitRepo     string
 	appCreateGitRef      string
 	appCreateBuildMethod string
+	appCreateBuild       buildFlags
 	appCreatePort        int
 	appCreateNode        string
 	appCreateLocation    string
@@ -53,6 +54,7 @@ func init() {
 	f.StringVar(&appCreateGitRepo, "git-repo", "", "git clone URL (git source)")
 	f.StringVar(&appCreateGitRef, "git-ref", "", "git branch/ref (git source)")
 	f.StringVar(&appCreateBuildMethod, "build-method", "", "git build method: auto | dockerfile | buildpack")
+	appCreateBuild.register(f)
 	f.IntVar(&appCreatePort, "port", 0, "primary container port")
 	f.StringVar(&appCreateCommand, "command", "", "override the image CMD (space-separated args)")
 	f.StringVar(&appCreateEntrypoint, "entrypoint", "", `override the image ENTRYPOINT (space-separated); --entrypoint "" clears it`)
@@ -121,7 +123,8 @@ var appCreateCmd = &cobra.Command{
 		"--git-repo for a git-source app. The app is created but not deployed — run\n" +
 		"`miabi deploy <app>` (or pass --use to bind it first).",
 	Example: "  miabi apps create web --image miabi/guestbook --tag 1.0 --port 3000\n" +
-		"  miabi apps create api --git-repo https://github.com/acme/api --git-ref main --use",
+		"  miabi apps create api --git-repo https://github.com/acme/api --git-ref main --use\n" +
+		"  miabi apps create api --git-repo https://github.com/acme/mono --path services/api --build-arg VERSION=1.2",
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		source := ""
@@ -136,6 +139,13 @@ var appCreateCmd = &cobra.Command{
 		if appCreateImage != "" && appCreateGitRepo != "" {
 			return fmt.Errorf("--image and --git-repo are mutually exclusive")
 		}
+		if source == "image" && appCreateBuild.set() {
+			return fmt.Errorf("--path, --dockerfile, --target and --build-arg apply to a git source only")
+		}
+		buildOpts, err := appCreateBuild.options()
+		if err != nil {
+			return err
+		}
 
 		ctx := context.Background()
 		c, eff, err := newClient()
@@ -148,20 +158,21 @@ var appCreateCmd = &cobra.Command{
 		}
 		serverID, node := nodeTarget(appCreateNode)
 		app, err := c.CreateApp(ctx, ws, api.CreateAppRequest{
-			ServerID:    serverID,
-			Node:        node,
-			Location:    appCreateLocation,
-			DisplayName: args[0],
-			Name:        args[0],
-			SourceType:  source,
-			Image:       appCreateImage,
-			Tag:         appCreateTag,
-			GitRepo:     appCreateGitRepo,
-			GitRef:      appCreateGitRef,
-			BuildMethod: appCreateBuildMethod,
-			Port:        appCreatePort,
-			Command:     strings.Fields(appCreateCommand),
-			Entrypoint:  entrypointFlag(cmd, appCreateEntrypoint),
+			ServerID:     serverID,
+			Node:         node,
+			Location:     appCreateLocation,
+			DisplayName:  args[0],
+			Name:         args[0],
+			SourceType:   source,
+			Image:        appCreateImage,
+			Tag:          appCreateTag,
+			GitRepo:      appCreateGitRepo,
+			GitRef:       appCreateGitRef,
+			BuildMethod:  appCreateBuildMethod,
+			BuildOptions: buildOpts,
+			Port:         appCreatePort,
+			Command:      strings.Fields(appCreateCommand),
+			Entrypoint:   entrypointFlag(cmd, appCreateEntrypoint),
 		})
 		if err != nil {
 			return err
