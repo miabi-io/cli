@@ -37,6 +37,8 @@ func init() {
 	domainsCmd.AddCommand(domainsLsCmd)
 	jobRunsCmd.Flags().StringVar(&jobRunsApp, "app", "", "only runs of this application")
 	_ = jobRunsCmd.RegisterFlagCompletionFunc("app", completeApps)
+	addSortFlag(domainsLsCmd, "name", "verified", "created_at")
+	addSortFlag(jobRunsCmd, "name", "status", "started_at", "finished_at", "created_at")
 	jobsCmd.AddCommand(jobsLsCmd, jobRunsCmd)
 	cronJobsCmd.AddCommand(cronJobsLsCmd)
 	rootCmd.AddCommand(routesCmd, domainsCmd, jobsCmd, cronJobsCmd)
@@ -150,12 +152,16 @@ var domainsLsCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list"},
 	Short:   "List owned domains and their verification state",
-	RunE: func(_ *cobra.Command, _ []string) error {
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx, c, ws, err := listContext()
 		if err != nil {
 			return err
 		}
-		domains, err := c.Domains(ctx, ws)
+		domains, err := c.Domains(ctx, ws, sort)
 		if err != nil {
 			return err
 		}
@@ -220,8 +226,12 @@ var jobsLsCmd = &cobra.Command{
 
 var jobRunsCmd = &cobra.Command{
 	Use:   "runs [--app <app>]",
-	Short: "List recent job runs, newest first",
-	RunE: func(_ *cobra.Command, _ []string) error {
+	Short: "List recent job runs, newest first unless --sort says otherwise",
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx, c, ws, err := listContext()
 		if err != nil {
 			return err
@@ -241,7 +251,7 @@ var jobRunsCmd = &cobra.Command{
 				return fmt.Errorf("application %q not found", jobRunsApp)
 			}
 		}
-		runs, err := c.JobRuns(ctx, ws, appID)
+		runs, err := c.JobRuns(ctx, ws, appID, sort)
 		if err != nil {
 			return err
 		}

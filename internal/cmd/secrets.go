@@ -40,6 +40,7 @@ var (
 )
 
 func init() {
+	addSortFlag(secretLsCmd, "name", "created_at", "updated_at")
 	secretSetCmd.Flags().StringVar(&secretValue, "value", "", "the secret value (leaks into shell history; prefer --from-file or stdin)")
 	secretSetCmd.Flags().StringVar(&secretFromFile, "from-file", "", "read the value from a file (use \"-\" for stdin)")
 	secretSetCmd.Flags().StringVar(&secretDesc, "description", "", "human-readable description")
@@ -75,6 +76,10 @@ var secretLsCmd = &cobra.Command{
 	Aliases: []string{"list"},
 	Short:   "List secrets in the workspace (no values)",
 	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx := context.Background()
 		c, eff, err := newClient()
 		if err != nil {
@@ -84,7 +89,7 @@ var secretLsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		secrets, err := c.Secrets(ctx, ws)
+		secrets, err := c.SecretsSorted(ctx, ws, sort)
 		if err != nil {
 			return err
 		}

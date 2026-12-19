@@ -30,6 +30,7 @@ import (
 )
 
 func init() {
+	addSortFlag(dbLsCmd, "name", "engine", "status", "size", "created_at")
 	dbCreateCmd.Flags().StringVar(&dbEngine, "engine", "", "engine: postgres | mysql | mariadb | redis | mongodb | libsql (required)")
 	dbCreateCmd.Flags().StringVar(&dbVersion, "version", "", "engine version (default: the engine's default)")
 	dbCreateCmd.Flags().IntVar(&dbSizeMB, "size-mb", 0, "data-volume capacity in MB (0 = unspecified)")
@@ -106,6 +107,10 @@ var dbLsCmd = &cobra.Command{
 	Aliases: []string{"list"},
 	Short:   "List database instances in the workspace",
 	RunE: func(cmd *cobra.Command, _ []string) error {
+		sort, err := sortValue(cmd)
+		if err != nil {
+			return err
+		}
 		ctx := context.Background()
 		c, eff, err := newClient()
 		if err != nil {
@@ -115,7 +120,7 @@ var dbLsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		dbs, err := c.Databases(ctx, ws)
+		dbs, err := c.DatabasesSorted(ctx, ws, sort)
 		if err != nil {
 			return err
 		}

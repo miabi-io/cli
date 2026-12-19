@@ -92,8 +92,12 @@ type StackDeployResult struct {
 }
 
 func (c *Client) Stacks(ctx context.Context, ws string) ([]StackListItem, error) {
+	return c.StacksSorted(ctx, ws, "")
+}
+
+func (c *Client) StacksSorted(ctx context.Context, ws, sort string) ([]StackListItem, error) {
 	var out []StackListItem
-	return out, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/stacks", ws), &out)
+	return out, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/stacks", ws), sort), &out)
 }
 
 // Stack returns one stack with its member apps; the API addresses stacks by id or uid, not name.

@@ -305,13 +305,28 @@ func (c *Client) Workspace(ctx context.Context, ref string) (*Workspace, error) 
 }
 
 func (c *Client) Apps(ctx context.Context, ws string) ([]App, error) {
-	var apps []App
-	return apps, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps", ws), &apps)
+	return c.AppsSorted(ctx, ws, "")
 }
 
-func (c *Client) AppsLive(ctx context.Context, ws string) ([]App, error) {
+func (c *Client) AppsSorted(ctx context.Context, ws, sort string) ([]App, error) {
 	var apps []App
-	return apps, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps?live=1", ws), &apps)
+	return apps, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/apps", ws), sort), &apps)
+}
+
+func (c *Client) AppsLive(ctx context.Context, ws, sort string) ([]App, error) {
+	var apps []App
+	return apps, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/apps?live=1", ws), sort), &apps)
+}
+
+func withSort(path, sort string) string {
+	if sort == "" {
+		return path
+	}
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + "sort=" + url.QueryEscape(sort)
 }
 
 func (c *Client) App(ctx context.Context, ws string, app string) (*App, error) {
@@ -509,8 +524,12 @@ func (c *Client) Releases(ctx context.Context, ws string, app string) ([]Release
 }
 
 func (c *Client) Databases(ctx context.Context, ws string) ([]DatabaseInstance, error) {
+	return c.DatabasesSorted(ctx, ws, "")
+}
+
+func (c *Client) DatabasesSorted(ctx context.Context, ws, sort string) ([]DatabaseInstance, error) {
 	var dbs []DatabaseInstance
-	return dbs, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/databases", ws), &dbs)
+	return dbs, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/databases", ws), sort), &dbs)
 }
 
 func (c *Client) Database(ctx context.Context, ws string, id uint) (*DatabaseInstance, error) {
@@ -697,8 +716,12 @@ func (c *Client) ResolveConfigID(ctx context.Context, ws, ref string) (uint, err
 
 // Volumes fetches every volume at once; the endpoint is not paginated.
 func (c *Client) Volumes(ctx context.Context, ws string) ([]Volume, error) {
+	return c.VolumesSorted(ctx, ws, "")
+}
+
+func (c *Client) VolumesSorted(ctx context.Context, ws, sort string) ([]Volume, error) {
 	var vols []Volume
-	return vols, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/volumes", ws), &vols)
+	return vols, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/volumes", ws), sort), &vols)
 }
 
 // Volume takes a numeric id only, unlike the file routes; resolve names with ResolveVolumeID.
@@ -1052,8 +1075,12 @@ func (c *Client) WaitForVolumeBackup(ctx context.Context, ws string, id, backupI
 
 // Secrets asks for a large page so the paginated list arrives in one call; values never come back.
 func (c *Client) Secrets(ctx context.Context, ws string) ([]Secret, error) {
+	return c.SecretsSorted(ctx, ws, "")
+}
+
+func (c *Client) SecretsSorted(ctx context.Context, ws, sort string) ([]Secret, error) {
 	var s []Secret
-	return s, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/secrets?page=0&size=500", ws), &s)
+	return s, c.get(ctx, withSort(fmt.Sprintf("/api/v1/workspaces/%s/secrets?page=0&size=500", ws), sort), &s)
 }
 
 func (c *Client) SealingKey(ctx context.Context, ws string) (*SealingKey, error) {
