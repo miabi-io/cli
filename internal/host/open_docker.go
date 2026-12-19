@@ -62,3 +62,13 @@ func InspectSelfImage(ctx context.Context, id string) string {
 	}
 	return cfg.Image
 }
+
+// ExecControlPlane runs a miabi subcommand inside the control-plane container.
+func ExecControlPlane(ctx context.Context, args ...string) (string, int, error) {
+	dc, err := dockerclient.New()
+	if err != nil {
+		return "", 0, fmt.Errorf("cannot reach Docker: %w", err)
+	}
+	defer func() { _ = dc.Close() }()
+	return dc.Exec(ctx, stack.ContainerControlPlane, append([]string{"/usr/local/bin/miabi"}, args...))
+}

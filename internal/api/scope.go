@@ -58,6 +58,9 @@ func apiError(e *APIError, status int) error {
 	if e.StatusCode == 0 {
 		e.StatusCode = status
 	}
+	if e.Code == maintenanceCode {
+		return &MaintenanceError{APIError: e}
+	}
 	if e.StatusCode == http.StatusForbidden {
 		for _, msg := range []string{e.Message, e.Detail} {
 			if rest, ok := strings.CutPrefix(msg, scopeDeniedPrefix); ok {

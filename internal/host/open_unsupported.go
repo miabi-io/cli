@@ -27,3 +27,5 @@ import "context"
 func Open(string, func(string, ...any)) (*Session, error) { return nil, ErrUnsupported }
 
 func InspectSelfImage(context.Context, string) string { return "" }
+
+func ExecControlPlane(context.Context, ...string) (string, int, error) { return "", 0, ErrUnsupported }

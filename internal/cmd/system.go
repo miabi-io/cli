@@ -26,7 +26,7 @@ import (
 
 func init() {
 	systemCmd.AddCommand(hostCommands()...)
-	systemCmd.AddCommand(newSetupCmd("setup"), newSystemConfigCmd())
+	systemCmd.AddCommand(newSetupCmd("setup"), newSystemConfigCmd(), newMaintenanceCmd())
 
 	setupCmd := newSetupCmd("setup")
 	setupCmd.Deprecated = "use 'miabi system setup'"

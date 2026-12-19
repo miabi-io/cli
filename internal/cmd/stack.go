@@ -259,6 +259,7 @@ func newUpgradeCmd(use string) *cobra.Command {
 	var image, versionFlag, file string
 	var yes bool
 	var env envFlags
+	var maint upgradeMaintenance
 	c := &cobra.Command{
 		Use:   use + " [component]",
 		Short: "Move the installed stack to a newer version (all components, or one by name)",
@@ -279,12 +280,13 @@ func newUpgradeCmd(use string) *cobra.Command {
 			"  sudo miabi system upgrade --version v1.8.0\n" +
 			"  sudo miabi system upgrade miabi-gateway --version 0.14.0\n" +
 			"  sudo miabi system upgrade --image registry.example.com/miabi:1.8.0 --yes\n" +
-			"  sudo miabi system upgrade --version v1.8.0 --env MIABI_BILLING_API_ENABLED=true --yes",
+			"  sudo miabi system upgrade --version v1.8.0 --env MIABI_BILLING_API_ENABLED=true --yes\n" +
+			"  sudo miabi system upgrade --maintenance",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runUpgrade(args, image, versionFlag, file, yes, &env)
+			return runUpgrade(args, image, versionFlag, file, yes, &env, maint)
 		},
 	}
 	f := c.Flags()
@@ -292,11 +294,13 @@ func newUpgradeCmd(use string) *cobra.Command {
 	f.StringVar(&image, "image", "", "roll out this exact image, overriding --version (e.g. registry.example.com/miabi:1.8.0)")
 	f.StringVarP(&file, "file", "f", "", "manifest path")
 	f.BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
+	f.BoolVar(&maint.on, "maintenance", false, "hold the platform in maintenance, with work paused, while the control plane is replaced")
+	f.StringVar(&maint.level, "maintenance-level", "full", "with --maintenance: full, or read_only to keep the console readable")
 	env.register(f)
 	return c
 }
 
-func runUpgrade(args []string, image, versionFlag, file string, yes bool, ef *envFlags) error {
+func runUpgrade(args []string, image, versionFlag, file string, yes bool, ef *envFlags, maint upgradeMaintenance) error {
 	env, gwEnv, license, err := ef.resolve()
 	if err != nil {
 		return err
@@ -321,11 +325,16 @@ func runUpgrade(args []string, image, versionFlag, file string, yes bool, ef *en
 	if len(args) > 0 {
 		component = args[0]
 	}
+	hold, err := maint.hook()
+	if err != nil {
+		return err
+	}
 	return stackcmd.Upgrade(ctx, sess.Svc, sess.Manifest, stackcmd.UpgradeOptions{
 		Component: component, Image: image, Version: versionFlag, Yes: yes,
 		DefaultImage:   defaultControlPlaneImage,
 		GatewayVersion: defaultGatewayVersion,
 		Env:            env, GatewayEnv: gwEnv, AllowEnv: ef.allow, License: license,
+		Maintenance: hold,
 	}, cliUI{})
 }
 

@@ -608,3 +608,25 @@ func gatewayString(a netip.Addr) string {
 	}
 	return a.String()
 }
+
+// Exec runs cmd in a running container and returns its combined output and exit code.
+func (e *Engine) Exec(ctx context.Context, containerID string, cmd []string) (string, int, error) {
+	created, err := e.cli.ExecCreate(ctx, containerID, client.ExecCreateOptions{Cmd: cmd, AttachStdout: true, AttachStderr: true})
+	if err != nil {
+		return "", 0, wrapNotFound(err)
+	}
+	att, err := e.cli.ExecAttach(ctx, created.ID, client.ExecAttachOptions{})
+	if err != nil {
+		return "", 0, wrapNotFound(err)
+	}
+	defer att.Close()
+	var buf bytes.Buffer
+	if _, err := stdcopy.StdCopy(&buf, &buf, att.Reader); err != nil {
+		return buf.String(), 0, err
+	}
+	res, err := e.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
+	if err != nil {
+		return buf.String(), 0, err
+	}
+	return buf.String(), res.ExitCode, nil
+}

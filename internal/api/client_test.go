@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -472,5 +473,30 @@ func TestStreamedDownloadStillDecodesAPIErrors(t *testing.T) {
 	}
 	if buf.Len() != 0 {
 		t.Errorf("a failed download wrote %d bytes to the destination", buf.Len())
+	}
+}
+
+func TestMaintenanceRefusalExplainsItself(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, `{"success":false,"error":{"status_code":503,"code":"PLATFORM_MAINTENANCE","message":"Back at noon.","error":"read_only"}}`)
+	}))
+	defer srv.Close()
+	c, err := New(Options{BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.get(context.Background(), "/workspaces", nil)
+	var me *MaintenanceError
+	if !errors.As(err, &me) {
+		t.Fatalf("err = %T %v, want *MaintenanceError", err, err)
+	}
+	if me.Level() != "read_only" || !strings.Contains(err.Error(), "read-only") || !strings.Contains(err.Error(), "Back at noon.") {
+		t.Fatalf("error = %q", err)
+	}
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.StatusCode != http.StatusServiceUnavailable {
+		t.Fatal("MaintenanceError should unwrap to the 503 APIError")
 	}
 }
