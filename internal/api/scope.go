@@ -49,9 +49,20 @@ func scopeRemedy(scope string) string {
 	switch scope {
 	case "read", "write", "deploy":
 		return fmt.Sprintf("Log in again with it, e.g. `miabi login --scopes read,write,deploy` (plain `miabi login` grants all three), or use an API key that carries %q.", scope)
+	case "registry_read":
+		return registryRemedy("read", "Pull")
+	case "registry_write":
+		return registryRemedy("deploy or write", "Pull and push")
+	case "registry_delete":
+		return registryRemedy("write", "Pull, push and delete")
 	default:
 		return fmt.Sprintf("Login tokens never carry %q: admin-only actions (revealing secrets and configs, database credentials) need an API key with the admin scope, created in the web console, set via MIABI_TOKEN or `miabi login --token`.", scope)
 	}
+}
+
+// General scopes imply the registry levels, so a login token can carry one; an API key picks it in the form.
+func registryRemedy(general, level string) string {
+	return fmt.Sprintf("A token with %s grants it: plain `miabi login` does. For an API key, create one in the web console with %s, or the Container registry level %q.", general, general, level)
 }
 
 func apiError(e *APIError, status int) error {
