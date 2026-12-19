@@ -20,7 +20,12 @@
 package cmd
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/miabi-io/cli/internal/api"
@@ -45,5 +50,41 @@ func TestDeletableTags(t *testing.T) {
 	}}
 	if got := deletableTags(res); !slices.Equal(got, []string{"v1", "v2"}) {
 		t.Fatalf("got %v; an in-use tag is never sent to the real delete", got)
+	}
+}
+
+func TestRegistryContextSkipsWorkspaceLookup(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if !strings.Contains(r.URL.Path, "/registry") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"success":false,"error":{"status_code":403,"code":"FORBIDDEN","message":"this API key is limited to the container registry"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"success":true,"data":[{"name":"api","tag_count":2}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("MIABI_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
+	t.Setenv("MIABI_SERVER", srv.URL)
+	t.Setenv("MIABI_TOKEN", "mb_registry_only")
+	t.Cleanup(func() { flagWorkspace = "" })
+
+	flagWorkspace = "acme"
+	ctx, c, ws, err := registryContext()
+	if err != nil || ws != "acme" {
+		t.Fatalf("named workspace: %q, %v", ws, err)
+	}
+	if _, err := c.RegistryRepositories(ctx, ws); err != nil {
+		t.Fatalf("registry call: %v", err)
+	}
+	if !slices.Equal(paths, []string{"/api/v1/workspaces/acme/registry/repositories"}) {
+		t.Fatalf("a named workspace must go straight to the registry route, got %v", paths)
+	}
+
+	flagWorkspace = ""
+	if _, _, _, err := registryContext(); err == nil || !strings.Contains(err.Error(), "--workspace") {
+		t.Fatalf("no workspace with a registry-only key should ask for --workspace, got %v", err)
 	}
 }

@@ -134,17 +134,23 @@ func bindContext(f *config.File, eff *config.Effective) (*config.Context, error)
 	return f.EnsureSelected(flagContext), nil
 }
 
+func savedWorkspace(eff *config.Effective) string {
+	if eff.Workspace == nil {
+		return ""
+	}
+	if eff.Workspace.Name != "" {
+		return eff.Workspace.Name
+	}
+	if eff.Workspace.ID != 0 {
+		// Older config without a saved name: resolve by id.
+		return strconv.FormatUint(uint64(eff.Workspace.ID), 10)
+	}
+	return ""
+}
+
 // workspaceRef falls back from --workspace to the saved one, a bound token's own, then the sole workspace.
 func workspaceRef(ctx context.Context, c *api.Client, eff *config.Effective) (string, error) {
-	var fallback string
-	if eff.Workspace != nil {
-		if eff.Workspace.Name != "" {
-			fallback = eff.Workspace.Name
-		} else if eff.Workspace.ID != 0 {
-			// Older config without a saved name: resolve by id.
-			fallback = strconv.FormatUint(uint64(eff.Workspace.ID), 10)
-		}
-	}
+	fallback := savedWorkspace(eff)
 	if flagWorkspace == "" && fallback == "" {
 		if me, err := c.Me(ctx); err == nil && me.Auth.WorkspaceID != nil {
 			fallback = strconv.FormatUint(uint64(*me.Auth.WorkspaceID), 10)
