@@ -442,11 +442,32 @@ same fields to scripts and editors.
 
 ```bash
 miabi routes ls                 # hosts, path, app, TLS mode, status
-miabi domains ls                # verification state, TLS mode, wildcard
+miabi domains ls                # verification state, TLS mode, certificate, wildcard
 miabi jobs ls                   # declared jobs (kind: Job)
 miabi jobs runs [--app web]     # recent runs, newest first (at most 200)
 miabi cronjobs ls               # schedule (UTC), app, enabled, last run
 ```
+
+### Certificates
+
+Issue certificates through a domain's DNS provider, import your own, and attach one to a domain so
+every route under it serves it. Certificates are addressed by name or id. Keys are read from a file
+or stdin and never shown again.
+
+```bash
+miabi certificates ls                                       # source, status, names, expiry
+miabi certificates get example-com                          # details, last error, what serves it
+miabi certificates issue example.com --wildcard [--name N]  # DNS-01; needs a verified domain with a DNS provider
+miabi certificates import partner --cert partner.crt --key partner.key
+miabi certificates replace partner --cert new.crt --key new.key   # every route and domain picks it up
+miabi certificates reissue example-com                      # retry a failed one, or renew now
+miabi certificates attach example-com --domain example.com  # routes under the domain serve it
+miabi certificates detach --domain example.com
+miabi certificates rm partner [--yes]                       # refused while a route or domain serves it
+```
+
+To keep certificates in Git, declare `kind: Certificate` and use `miabi apply`; `miabi delete -f`
+removes them the same way.
 
 ### Declarative apply
 

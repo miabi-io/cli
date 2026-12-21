@@ -56,6 +56,8 @@ type Domain struct {
 	Banned            bool       `json:"banned"`
 	ChallengeHost     string     `json:"challenge_host,omitempty"`
 	ChallengeValue    string     `json:"challenge_value,omitempty"`
+	CertificateID     *uint      `json:"certificate_id,omitempty"`
+	CertificateName   string     `json:"certificate_name,omitempty"`
 }
 
 type JobDefinition struct {
