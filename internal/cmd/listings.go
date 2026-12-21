@@ -172,7 +172,7 @@ var domainsLsCmd = &cobra.Command{
 			ui.Info("No domains in this workspace.")
 			return nil
 		}
-		t := ui.NewTable("NAME", "VERIFIED", "TLS", "WILDCARD")
+		t := ui.NewTable("NAME", "VERIFIED", "TLS", "CERTIFICATE", "WILDCARD")
 		for _, d := range domains {
 			verified := "no"
 			switch {
@@ -181,7 +181,11 @@ var domainsLsCmd = &cobra.Command{
 			case d.Verified:
 				verified = "yes"
 			}
-			t.Row(d.Name, verified, d.TLSMode, fmt.Sprint(d.Wildcard))
+			cert := d.CertificateName
+			if cert == "" {
+				cert = "-"
+			}
+			t.Row(d.Name, verified, d.TLSMode, cert, fmt.Sprint(d.Wildcard))
 		}
 		t.Print()
 		return nil
