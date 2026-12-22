@@ -115,6 +115,15 @@ func defaultGatewayVersion() string {
 	return r.Gateway
 }
 
+// Empty on a failed lookup, so the upgrade leaves the runner enrollment image as it is.
+func defaultRunnerVersion() string {
+	r, err := latestRelease()
+	if err != nil {
+		return ""
+	}
+	return r.Runner
+}
+
 // One lookup serves both the control-plane and gateway defaults of a single command.
 var latestRelease = sync.OnceValues(func() (release.Release, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), releaseLookupTimeout)
@@ -325,6 +334,7 @@ func runUpgrade(args []string, image, versionFlag, file string, yes bool, ef *en
 		Component: component, Image: image, Version: versionFlag, Yes: yes,
 		DefaultImage:   defaultControlPlaneImage,
 		GatewayVersion: defaultGatewayVersion,
+		RunnerVersion:  defaultRunnerVersion,
 		Env:            env, GatewayEnv: gwEnv, AllowEnv: ef.allow, License: license,
 	}, cliUI{})
 }

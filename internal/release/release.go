@@ -56,6 +56,8 @@ type Release struct {
 	ReleaseURL string
 	// Gateway is the Goma version shipped with this release; empty when the source does not say.
 	Gateway string
+	// Runner is the runner version shipped with this release; empty when the source does not say.
+	Runner string
 }
 
 // Latest returns the newest stable platform version without a leading "v".
@@ -96,6 +98,7 @@ type versionsManifest struct {
 		Reason       string `json:"reason"`
 		Components   struct {
 			Gateway string `json:"gateway"`
+			Runner  string `json:"runner"`
 		} `json:"components"`
 	} `json:"stable"`
 }
@@ -123,7 +126,7 @@ func fromVersions(ctx context.Context, url, userAgent string) (Release, error) {
 	if m.Stable.ChangelogURL != "" {
 		link = m.Stable.ChangelogURL
 	}
-	return Release{Version: v, Reason: m.Stable.Reason, ReleaseURL: link, Gateway: Normalize(m.Stable.Components.Gateway)}, nil
+	return Release{Version: v, Reason: m.Stable.Reason, ReleaseURL: link, Gateway: Normalize(m.Stable.Components.Gateway), Runner: Normalize(m.Stable.Components.Runner)}, nil
 }
 
 type ghRelease struct {
