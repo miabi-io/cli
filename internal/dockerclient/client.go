@@ -382,7 +382,14 @@ func (e *Engine) InspectNetwork(ctx context.Context, name string) (docker.Networ
 	if err != nil {
 		return docker.NetworkState{}, err
 	}
-	return docker.NetworkState{ID: res.Network.ID, EnableIPv6: res.Network.EnableIPv6}, nil
+	st := docker.NetworkState{ID: res.Network.ID, EnableIPv6: res.Network.EnableIPv6}
+	for _, cfg := range res.Network.IPAM.Config {
+		if cfg.Subnet.IsValid() && cfg.Subnet.Addr().Is6() {
+			st.IPv6Subnet = cfg.Subnet.String()
+			break
+		}
+	}
+	return st, nil
 }
 
 func (e *Engine) RemoveNetwork(ctx context.Context, name string) error {
