@@ -519,6 +519,12 @@ type VolumeUploadResult struct {
 	Path string `json:"path"`
 }
 
+type VolumeArchiveResult struct {
+	Path  string `json:"path"`
+	Files int    `json:"files"`
+	Bytes int64  `json:"bytes"`
+}
+
 type VolumeBackup struct {
 	ID          uint `json:"id"`
 	WorkspaceID uint `json:"workspace_id"`

@@ -20,15 +20,18 @@
 package cmd
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/miabi-io/cli/internal/api"
@@ -38,7 +41,8 @@ import (
 
 func init() {
 	volLsFilesCmd.Flags().StringVar(&volFilePath, "path", "", "only list entries under this directory")
-	volCpCmd.Flags().BoolVarP(&volCpForce, "force", "f", false, "overwrite the local destination file if it exists")
+	volCpCmd.Flags().BoolVarP(&volCpForce, "force", "f", false, "when downloading, overwrite local files that exist")
+	volCpCmd.Flags().StringVar(&volCpChown, "chown", "", "when uploading, numeric uid[:gid] to own the files (default root)")
 	volRmFileCmd.Flags().BoolVarP(&volFileRmYes, "yes", "y", false, "skip the confirmation prompt")
 
 	volLsFilesCmd.ValidArgsFunction = completeVolumes
@@ -50,6 +54,7 @@ func init() {
 var (
 	volFilePath  string
 	volCpForce   bool
+	volCpChown   string
 	volFileRmYes bool
 )
 
@@ -105,18 +110,23 @@ var volLsFilesCmd = &cobra.Command{
 
 var volCpCmd = &cobra.Command{
 	Use:   "cp <src> <dst>",
-	Short: "Copy a file into or out of a volume",
-	Long: "Copies one file, with exactly one side qualified as <volume>:<path> — the\n" +
-		"other side is a local path (\"-\" is stdin when uploading, stdout when\n" +
-		"downloading). Paths inside a volume are relative to its root, so a leading\n" +
-		"slash is optional.\n\n" +
-		"Uploading overwrites the file in the volume; downloading refuses to clobber an\n" +
-		"existing local file unless --force. Both directions stream, so file size is\n" +
-		"bounded by disk rather than memory; only an upload from stdin is buffered,\n" +
-		"since its size is not knowable in advance. The panel rejects uploads over\n" +
-		"512 MiB.",
+	Short: "Copy a file or folder into or out of a volume",
+	Long: "Copies a file or a folder, with exactly one side qualified as\n" +
+		"<volume>:<path>. The other side is a local path (for a single file, \"-\" is\n" +
+		"stdin when uploading, stdout when downloading). Paths inside a volume are\n" +
+		"relative to its root, so a leading slash is optional.\n\n" +
+		"The destination is the exact path to write, whether or not it exists. End it\n" +
+		"with a slash to copy into that folder under the source's own name, or end the\n" +
+		"source with \"/.\" to copy only the folder's contents.\n\n" +
+		"Folders are merged: files with the same name are replaced and nothing else is\n" +
+		"deleted. Uploading overwrites files in the volume; downloading refuses to\n" +
+		"overwrite local files unless --force. Uploaded files belong to root unless\n" +
+		"--chown says otherwise. The panel accepts files up to 512 MiB, and folders up\n" +
+		"to 2 GiB.",
 	Example: "  miabi volumes cp ./nginx.conf web-data:/conf/nginx.conf\n" +
-		"  miabi volumes cp web-data:/conf/nginx.conf ./nginx.conf\n" +
+		"  miabi volumes cp ./site web-data:/app/site --chown 1000:1000\n" +
+		"  miabi volumes cp ./site/. web-data:/\n" +
+		"  miabi volumes cp web-data:/app/site ./site\n" +
 		"  miabi volumes cp web-data:/dump.sql - | gzip > dump.sql.gz",
 	Args: cobra.ExactArgs(2),
 	RunE: func(_ *cobra.Command, args []string) error {
@@ -128,7 +138,11 @@ var volCpCmd = &cobra.Command{
 		case srcRemote == dstRemote:
 			return fmt.Errorf("one side must name a volume as <volume>:<path>")
 		}
-		ctx := context.Background()
+		if volCpChown != "" && (srcRemote || !ownerRe.MatchString(volCpChown)) {
+			return fmt.Errorf("--chown takes a numeric uid or uid:gid, and only applies when uploading")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		if srcRemote {
 			return downloadFromVolume(ctx, srcVol, srcPath, args[1])
 		}
@@ -178,33 +192,45 @@ var volRmFileCmd = &cobra.Command{
 }
 
 func downloadFromVolume(ctx context.Context, volRef, remotePath, dst string) error {
-	remotePath = strings.TrimPrefix(remotePath, "/")
-	if remotePath == "" {
-		return fmt.Errorf("a path inside the volume is required, e.g. %s:/conf/app.conf", volRef)
-	}
 	c, ws, id, err := volumeConn(ctx, volRef)
 	if err != nil {
 		return err
 	}
+	src := volumeTree{c: c, ws: ws, id: id, ref: volRef}
+	if remotePath == "" || strings.HasSuffix(remotePath, "/") || contentsOnly(remotePath) {
+		return src.downloadFolder(ctx, remotePath, dst)
+	}
+	remotePath = strings.TrimPrefix(remotePath, "/")
 	// Resolve the destination first so a name collision fails before minutes of transfer.
 	local := dst
 	if local != "-" {
-		if info, serr := os.Stat(local); serr == nil {
-			if info.IsDir() {
-				local = filepath.Join(local, path.Base(remotePath))
-			}
+		if info, serr := os.Stat(local); endsWithSeparator(local) || (serr == nil && info.IsDir()) {
+			local = filepath.Join(local, path.Base(remotePath))
 		}
 		if info, serr := os.Stat(local); serr == nil && !info.IsDir() && !volCpForce {
 			return fmt.Errorf("%s already exists — pass --force to overwrite it", local)
 		}
 	}
 
-	sp := ui.NewSpinner(fmt.Sprintf("Downloading %s from %s", remotePath, volRef))
+	body, err := c.OpenVolumeFile(ctx, ws, id, remotePath)
+	if isFolderError(err) {
+		return src.downloadFolder(ctx, remotePath, dst)
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
 	if local == "-" {
-		_, err := c.DownloadVolumeFile(ctx, ws, id, remotePath, os.Stdout)
+		n, err := io.Copy(os.Stdout, body)
+		if err == nil && n == 0 {
+			return src.refuseUnreportedFolder(ctx, remotePath)
+		}
 		return err
 	}
 
+	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(local), ".miabi-download-*")
 	if err != nil {
 		return err
@@ -214,11 +240,17 @@ func downloadFromVolume(ctx context.Context, volRef, remotePath, dst string) err
 		_ = os.Remove(tmp.Name())
 	}()
 
+	sp := ui.NewSpinner(fmt.Sprintf("Downloading %s from %s", remotePath, volRef))
 	sp.Start()
-	n, err := c.DownloadVolumeFile(ctx, ws, id, remotePath, tmp)
+	n, err := io.Copy(tmp, body)
 	sp.Stop()
 	if err != nil {
 		return err
+	}
+	if n == 0 {
+		if err := src.refuseUnreportedFolder(ctx, remotePath); err != nil {
+			return err
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		return err
@@ -226,22 +258,24 @@ func downloadFromVolume(ctx context.Context, volRef, remotePath, dst string) err
 	if err := os.Rename(tmp.Name(), local); err != nil {
 		return err
 	}
-	ui.Success("Wrote %s %s", ui.Bold(local), ui.Dim("("+humanBytes(n)+")"))
+	ui.Success("Wrote %s %s", ui.Bold(local), ui.Dim("("+sizeText(n)+")"))
 	return nil
 }
 
 // uploadToVolume creates the remote file's parent directories as needed.
 func uploadToVolume(ctx context.Context, src, volRef, remotePath string) error {
 	remotePath = strings.TrimPrefix(remotePath, "/")
-	if remotePath == "" || strings.HasSuffix(remotePath, "/") {
-		return fmt.Errorf("the destination must name a file, e.g. %s:/conf/app.conf", volRef)
-	}
+	into := remotePath == "" || strings.HasSuffix(remotePath, "/")
 
 	var (
 		body io.Reader
 		size int64
+		mode = os.FileMode(0o644)
 	)
 	if src == "-" {
+		if into {
+			return fmt.Errorf("the destination must name a file when reading stdin, e.g. %s:/conf/app.conf", volRef)
+		}
 		data, err := readAllStdin()
 		if err != nil {
 			return err
@@ -253,14 +287,20 @@ func uploadToVolume(ctx context.Context, src, volRef, remotePath string) error {
 			return err
 		}
 		if info.IsDir() {
-			return fmt.Errorf("%s is a directory — copy one file at a time", src)
+			return uploadFolder(ctx, src, volRef, remotePath)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file or a folder", src)
+		}
+		if into {
+			remotePath = path.Join(remotePath, filepath.Base(src))
 		}
 		f, err := os.Open(src)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = f.Close() }()
-		body, size = f, info.Size()
+		body, size, mode = f, info.Size(), localMode(info)
 	}
 	if size > api.MaxVolumeUploadBytes {
 		return fmt.Errorf("%s is %s — the panel rejects uploads over %s",
@@ -273,7 +313,15 @@ func uploadToVolume(ctx context.Context, src, volRef, remotePath string) error {
 	subdir, name := path.Split(remotePath)
 	sp := ui.NewSpinner(fmt.Sprintf("Uploading %s to %s", name, volRef))
 	sp.Start()
-	dest, err := c.UploadVolumeFile(ctx, ws, id, strings.TrimSuffix(subdir, "/"), name, body)
+	dest := path.Clean(remotePath)
+	if volCpChown == "" {
+		dest, err = c.UploadVolumeFile(ctx, ws, id, strings.TrimSuffix(subdir, "/"), name, body)
+	} else {
+		// Only the archive endpoint can set an owner.
+		_, err = sendArchive(ctx, volumeTree{c: c, ws: ws, id: id}, strings.TrimSuffix(subdir, "/"), func(tw *tar.Writer) error {
+			return writeFileEntry(tw, &tar.Header{Name: name, Mode: int64(mode), Size: size, ModTime: time.Now()}, body)
+		})
+	}
 	sp.Stop()
 	if err != nil {
 		return err
@@ -282,7 +330,7 @@ func uploadToVolume(ctx context.Context, src, volRef, remotePath string) error {
 	if label == "-" {
 		label = "stdin"
 	}
-	ui.Success("Uploaded %s to %s:%s %s", ui.Bold(label), volRef, dest, ui.Dim("("+humanBytes(size)+")"))
+	ui.Success("Uploaded %s to %s:%s %s", ui.Bold(label), volRef, dest, ui.Dim("("+sizeText(size)+")"))
 	return nil
 }
 
