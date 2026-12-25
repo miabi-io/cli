@@ -247,7 +247,7 @@ func TestDownloadVolumeFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		var buf bytes.Buffer
-		n, err := c.DownloadVolumeFile(context.Background(), "ws", 7, "conf/a b.conf", &buf)
+		n, err := readVolumeFile(c, "ws", 7, "conf/a b.conf", &buf)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -274,7 +274,7 @@ func TestDownloadVolumeFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = c.DownloadVolumeFile(context.Background(), "ws", 7, "missing", io.Discard)
+		_, err = readVolumeFile(c, "ws", 7, "missing", io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "file not found") {
 			t.Fatalf("error = %v, want the API's not-found message", err)
 		}
@@ -291,7 +291,7 @@ func TestDownloadVolumeFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = c.DownloadVolumeFile(context.Background(), "ws", 7, "app.conf", io.Discard)
+		_, err = readVolumeFile(c, "ws", 7, "app.conf", io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "not the Miabi API") {
 			t.Fatalf("error = %v, want a 200 HTML page refused instead of returned", err)
 		}
@@ -416,7 +416,7 @@ func TestDownloadVolumeFileStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := sha256.New()
-	n, err := c.DownloadVolumeFile(context.Background(), "ws", 7, "big.bin", h)
+	n, err := readVolumeFile(c, "ws", 7, "big.bin", h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +444,7 @@ func TestStreamedDownloadOutlivesTheCallThatOpenedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	if _, err := c.DownloadVolumeFile(context.Background(), "ws", 7, "slow.bin", &buf); err != nil {
+	if _, err := readVolumeFile(c, "ws", 7, "slow.bin", &buf); err != nil {
 		t.Fatal(err)
 	}
 	if buf.String() != "late" {
@@ -466,11 +466,20 @@ func TestStreamedDownloadStillDecodesAPIErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	_, err = c.DownloadVolumeFile(context.Background(), "ws", 7, "x", &buf)
+	_, err = readVolumeFile(c, "ws", 7, "x", &buf)
 	if err == nil || !strings.Contains(err.Error(), "not your volume") {
 		t.Fatalf("error = %v, want the API message", err)
 	}
 	if buf.Len() != 0 {
 		t.Errorf("a failed download wrote %d bytes to the destination", buf.Len())
 	}
+}
+
+func readVolumeFile(c *Client, ws string, id uint, path string, dst io.Writer) (int64, error) {
+	body, err := c.OpenVolumeFile(context.Background(), ws, id, path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = body.Close() }()
+	return io.Copy(dst, body)
 }

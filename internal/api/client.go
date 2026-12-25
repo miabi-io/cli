@@ -822,14 +822,64 @@ func (c *Client) UploadVolumeFile(ctx context.Context, ws string, id uint, subdi
 	return out.Path, nil
 }
 
-// DownloadVolumeFile streams so a file up to the panel's 512 MiB cap is never held in memory.
-func (c *Client) DownloadVolumeFile(ctx context.Context, ws string, id uint, path string, dst io.Writer) (int64, error) {
-	body, err := c.streamRaw(ctx, fmt.Sprintf("/api/v1/workspaces/%s/volumes/%d/files/download?path=%s", ws, id, url.QueryEscape(path)))
+// OpenVolumeFile streams so a file up to the panel's 512 MiB cap is never held in memory.
+func (c *Client) OpenVolumeFile(ctx context.Context, ws string, id uint, path string) (io.ReadCloser, error) {
+	return c.streamRaw(ctx, fmt.Sprintf("/api/v1/workspaces/%s/volumes/%d/files/download?path=%s", ws, id, url.QueryEscape(path)))
+}
+
+// Limits the panel puts on one folder upload, checked before anything is sent.
+const (
+	MaxVolumeArchiveBytes   = 2 << 30
+	MaxVolumeArchiveEntries = 100_000
+)
+
+const (
+	CodeVolumePathIsDirectory = "VOLUME_PATH_IS_DIRECTORY"
+	codeVolumePathNotFound    = "VOLUME_PATH_NOT_FOUND"
+)
+
+var ErrFolderCopyUnsupported = errors.New("this server cannot copy folders yet — update Miabi, or copy one file at a time")
+
+func volumeArchivePath(ws string, id uint, q url.Values) string {
+	return fmt.Sprintf("/api/v1/workspaces/%s/volumes/%d/files/archive?%s", ws, id, q.Encode())
+}
+
+// The volume is already resolved, so an uncoded 404 or a 405 means the route itself is missing.
+func folderCopyError(err error) error {
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Code != codeVolumePathNotFound &&
+		(ae.StatusCode == http.StatusNotFound || ae.StatusCode == http.StatusMethodNotAllowed) {
+		return ErrFolderCopyUnsupported
+	}
+	return err
+}
+
+// UploadVolumeArchive merges a tar into dir; owner is "uid[:gid]" or empty for root.
+func (c *Client) UploadVolumeArchive(ctx context.Context, ws string, id uint, dir, owner string, archive io.Reader) (*VolumeArchiveResult, error) {
+	q := url.Values{"path": {dir}}
+	if owner != "" {
+		q.Set("owner", owner)
+	}
+	body, err := c.streamBody(ctx, http.MethodPut, volumeArchivePath(ws, id, q), archive, "application/x-tar")
 	if err != nil {
-		return 0, err
+		return nil, folderCopyError(err)
 	}
 	defer func() { _ = body.Close() }()
-	return io.Copy(dst, body)
+	var env envelope
+	if err := json.NewDecoder(body).Decode(&env); err != nil {
+		return nil, err
+	}
+	var out VolumeArchiveResult
+	return &out, json.Unmarshal(env.Data, &out)
+}
+
+// DownloadVolumeArchive streams a folder as a tar with entries relative to it.
+func (c *Client) DownloadVolumeArchive(ctx context.Context, ws string, id uint, dir string) (io.ReadCloser, error) {
+	body, err := c.streamRaw(ctx, volumeArchivePath(ws, id, url.Values{"path": {dir}}))
+	if err != nil {
+		return nil, folderCopyError(err)
+	}
+	return body, nil
 }
 
 // DeleteVolumeFile is recursive for directories.
@@ -842,13 +892,18 @@ const errorBodyLimit = 64 << 10
 
 // streamRaw vets the envelope and HTML before returning the open body; closing it releases the deadline.
 func (c *Client) streamRaw(ctx context.Context, path string) (io.ReadCloser, error) {
+	return c.streamBody(ctx, http.MethodGet, path, nil, "")
+}
+
+// streamBody never retries, since body can be read only once.
+func (c *Client) streamBody(ctx context.Context, method, path string, content io.Reader, contentType string) (io.ReadCloser, error) {
 	ctx, cancel := context.WithTimeout(ctx, FileTransferTimeout)
 	fail := func(err error) (io.ReadCloser, error) {
 		cancel()
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, content)
 	if err != nil {
 		return fail(err)
 	}
@@ -856,6 +911,9 @@ func (c *Client) streamRaw(ctx context.Context, path string) (io.ReadCloser, err
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	req.Header.Set("User-Agent", "miabi-cli/"+Version)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 	// Same Accept as other calls, so an SSO gateway or WAF answers with an error, not a sign-in page.
 	req.Header.Set("Accept", "application/json")
 
@@ -864,23 +922,23 @@ func (c *Client) streamRaw(ctx context.Context, path string) (io.ReadCloser, err
 		return fail(err)
 	}
 	if c.verbose {
-		fmt.Fprintf(os.Stderr, "GET %s -> %s\n", req.URL, resp.Status)
+		fmt.Fprintf(os.Stderr, "%s %s -> %s\n", method, req.URL, resp.Status)
 	}
 
 	reject := func() ([]byte, *client.Response) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLimit))
 		_ = resp.Body.Close()
-		return b, &client.Response{Response: resp, Body: b, Method: http.MethodGet, URL: req.URL.String()}
+		return b, &client.Response{Response: resp, Body: b, Method: method, URL: req.URL.String()}
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		b, cr := reject()
 		var env envelope
 		if json.Unmarshal(b, &env) == nil && env.Error != nil {
-			return fail(env.Error)
+			return fail(apiError(env.Error, resp.StatusCode))
 		}
 		if len(bytes.TrimSpace(b)) == 0 {
-			return fail(fmt.Errorf("GET %s: HTTP %d", req.URL, resp.StatusCode))
+			return fail(fmt.Errorf("%s %s: HTTP %d", method, req.URL, resp.StatusCode))
 		}
 		return fail(notAPIResponse(cr))
 	}
