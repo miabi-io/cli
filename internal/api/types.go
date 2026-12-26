@@ -73,6 +73,22 @@ type App struct {
 	Live *AppLive `json:"live,omitempty"`
 }
 
+type Replica struct {
+	ID           uint   `json:"id"`
+	Slot         int    `json:"slot"`
+	Canary       bool   `json:"canary"`
+	NodeName     string `json:"node_name,omitempty"`
+	ContainerID  string `json:"container_id,omitempty"`
+	DesiredState string `json:"desired_state"`
+	State        string `json:"state"`
+	Message      string `json:"message,omitempty"`
+	Restarts     int    `json:"restarts"`
+	Release      int    `json:"release,omitempty"`
+}
+
+// Number is the replica's position counted from 1, as the console shows it.
+func (r Replica) Number() int { return r.Slot + 1 }
+
 type AppLive struct {
 	Status        string `json:"status"`
 	Health        string `json:"health,omitempty"`

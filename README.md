@@ -150,6 +150,9 @@ miabi apps deploy      [web] --tag $SHA [--strategy rolling] [--no-cache] [--wai
 miabi apps start|stop|restart [web]               # control the app's container
 miabi apps deployments [web]                      # deploy history — the NUMBER column
 miabi apps logs        [web] [--follow] [--tail 200]      # current logs (‑‑follow to stream)
+miabi apps logs        [web] --replica 2                  # one replica of several
+miabi apps replicas    [web]                              # each replica: node, state, restarts
+miabi apps scale       [web] 3                            # run three replicas
 miabi apps logs        [web] --deployment 7               # a deployment's build logs
 miabi apps set-source  [web] (--image nginx --tag 1.27 | --git-repo <url> --git-ref main)
                                                   # switch image <-> git in place; keeps domains,

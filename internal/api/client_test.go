@@ -483,3 +483,24 @@ func readVolumeFile(c *Client, ws string, id uint, path string, dst io.Writer) (
 	defer func() { _ = body.Close() }()
 	return io.Copy(dst, body)
 }
+
+func TestReplicaByNumberPrefersTheStableReplica(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/workspaces/3/apps/web/replicas" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":[{"id":1,"slot":0,"canary":true},{"id":2,"slot":0},{"id":3,"slot":1,"desired_state":"shutdown"}]}`))
+	}))
+	defer srv.Close()
+	c, err := New(Options{BaseURL: srv.URL, Token: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := c.ReplicaByNumber(context.Background(), "3", "web", 1)
+	if err != nil || rep.ID != 2 {
+		t.Fatalf("replica = %+v, %v, want id 2", rep, err)
+	}
+	if _, err := c.ReplicaByNumber(context.Background(), "3", "web", 2); err == nil {
+		t.Error("a replica that is going away was returned")
+	}
+}
