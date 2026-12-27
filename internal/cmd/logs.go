@@ -37,6 +37,7 @@ var (
 	logsDeployment int
 	logsFollow     bool
 	logsTail       int
+	logsReplica    int
 )
 
 func init() {
@@ -44,12 +45,13 @@ func init() {
 	f.IntVar(&logsDeployment, "deployment", 0, "show a deployment's build/deploy logs by its number instead of runtime logs")
 	f.BoolVarP(&logsFollow, "follow", "f", false, "stream new logs (default: print the current logs and exit)")
 	f.IntVar(&logsTail, "tail", 200, "number of trailing lines to show first (runtime logs)")
+	f.IntVar(&logsReplica, "replica", 0, "show only this replica, by its number in `miabi apps replicas` (default: all replicas)")
 	logsCmd.ValidArgsFunction = completeApps
 	appCmd.AddCommand(logsCmd)
 }
 
 var logsCmd = &cobra.Command{
-	Use:   "logs [app] [--follow] [--tail N] [--deployment <number>]",
+	Use:   "logs [app] [--follow] [--tail N] [--replica N] [--deployment <number>]",
 	Short: "Show an application's logs (or a deployment's build logs)",
 	Long: "Prints the running container's current logs and exits; pass --follow to stream\n" +
 		"new output. Pass --deployment <number> to instead show that deployment's\n" +
@@ -86,6 +88,13 @@ var logsCmd = &cobra.Command{
 
 		follow := logsFollow
 		url := fmt.Sprintf("%s/api/v1/workspaces/%s/apps/%s/logs/stream?tail=%d&follow=%t", base, ws, neturl.PathEscape(appRef), logsTail, follow)
+		if logsReplica > 0 {
+			rep, err := c.ReplicaByNumber(ctx, ws, appRef, logsReplica)
+			if err != nil {
+				return err
+			}
+			url += fmt.Sprintf("&replica=%d", rep.ID)
+		}
 		return streamRuntimeLogs(ctx, url, eff.Token)
 	},
 }
@@ -157,6 +166,8 @@ func streamDeployLogs(ctx context.Context, url, token string) error {
 type runtimeLine struct {
 	Stream string `json:"stream"`
 	Text   string `json:"text"`
+	// Replica is set only when the logs of several replicas are merged.
+	Replica string `json:"replica"`
 }
 
 func streamRuntimeLogs(ctx context.Context, url, token string) error {
@@ -175,6 +186,9 @@ func streamRuntimeLogs(ctx context.Context, url, token string) error {
 		var l runtimeLine
 		if json.Unmarshal(data, &l) != nil {
 			return
+		}
+		if l.Replica != "" {
+			l.Text = "[" + l.Replica + "] " + l.Text
 		}
 		if l.Stream == "stderr" {
 			fmt.Println(ui.Dim(l.Text))

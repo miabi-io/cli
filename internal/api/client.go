@@ -447,6 +447,37 @@ func (c *Client) RestartApp(ctx context.Context, ws string, app string) error {
 	return c.appAction(ctx, ws, app, "restart")
 }
 
+func (c *Client) ScaleApp(ctx context.Context, ws string, app string, replicas int) error {
+	return c.post(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps/%s/scale", ws, url.PathEscape(app)), map[string]int{"replicas": replicas}, nil)
+}
+
+func (c *Client) Replicas(ctx context.Context, ws string, app string) ([]Replica, error) {
+	var r []Replica
+	return r, c.get(ctx, fmt.Sprintf("/api/v1/workspaces/%s/apps/%s/replicas", ws, url.PathEscape(app)), &r)
+}
+
+// ReplicaByNumber resolves the number shown in the replica list; a canary replica is only used when no stable one has it.
+func (c *Client) ReplicaByNumber(ctx context.Context, ws string, app string, number int) (*Replica, error) {
+	reps, err := c.Replicas(ctx, ws, app)
+	if err != nil {
+		return nil, err
+	}
+	var canary *Replica
+	for i := range reps {
+		switch {
+		case reps[i].Number() != number || reps[i].DesiredState == "shutdown":
+		case reps[i].Canary:
+			canary = &reps[i]
+		default:
+			return &reps[i], nil
+		}
+	}
+	if canary != nil {
+		return canary, nil
+	}
+	return nil, fmt.Errorf("replica %d not found for this app", number)
+}
+
 // SetAppSource replaces the whole source: the server clears the fields of the source being left.
 func (c *Client) SetAppSource(ctx context.Context, ws string, app string, req SetAppSourceRequest) (*SetAppSourceResult, error) {
 	var r SetAppSourceResult
