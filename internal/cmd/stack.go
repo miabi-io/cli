@@ -35,6 +35,7 @@ import (
 	"github.com/miabi-io/cli/internal/release"
 	"github.com/miabi-io/cli/internal/ui"
 	"github.com/miabi-io/miabi/pkg/stack"
+	"github.com/miabi-io/miabi/pkg/stack/docker"
 	"github.com/miabi-io/miabi/pkg/stack/stackcmd"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -437,7 +438,7 @@ func newStatusCmd() *cobra.Command {
 
 			t := ui.NewTable("COMPONENT", "STATE", "HEALTH", "OWNER", "IMAGE")
 			for _, c := range r.Found {
-				t.Row(c.Name, ui.Status(c.State), orDash(c.Health), orElse(c.ManagedBy, "unlabeled"), c.Image)
+				t.Row(componentLabel(c), ui.Status(c.State), orDash(c.Health), orElse(c.ManagedBy, "unlabeled"), c.Image)
 			}
 			t.Print()
 
@@ -449,6 +450,13 @@ func newStatusCmd() *cobra.Command {
 	}
 	c.Flags().StringVarP(&file, "file", "f", "", "manifest path")
 	return c
+}
+
+func componentLabel(c stack.Component) string {
+	if c.Role == docker.RoleControlPlane || c.Name == stack.ContainerControlPlane {
+		return c.Name + " (control plane)"
+	}
+	return c.Name
 }
 
 func orDash(s string) string { return orElse(s, "—") }
