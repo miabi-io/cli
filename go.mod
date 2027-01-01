@@ -5,9 +5,9 @@ go 1.27.5
 require (
 	github.com/containerd/errdefs v1.0.0
 	github.com/jkaninda/okapi v1.2.2
-	github.com/miabi-io/miabi v1.10.40
+	github.com/miabi-io/miabi v1.10.41
 	github.com/moby/moby/api v1.57.1
-	github.com/moby/moby/client v0.6.3
+	github.com/moby/moby/client v0.6.4
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -37,7 +37,7 @@ require (
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
